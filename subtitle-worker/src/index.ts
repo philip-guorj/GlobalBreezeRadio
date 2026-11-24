@@ -385,7 +385,7 @@ async function transcribeLiveWindow(env: any, seg: Seg, src: string, srcLang: st
   const [wrapped, ext, ctype] = wrapAudioContainer(bytes);
 
   const t0 = Date.now();
-  const text = (await runAsr(env, wrapped, ext, ctype)).trim();
+  const text = (await runAsr(env, wrapped, ext, ctype, true)).trim();
   const asrMs = Date.now() - t0;
   if (!text) {
     // 第一次 ASR 空（可能是 Groq 对该字节序列解码失败，或该窗口恰好纯音乐）
@@ -396,7 +396,7 @@ async function transcribeLiveWindow(env: any, seg: Seg, src: string, srcLang: st
       const b2 = alignAudioFrames(bytes2);
       if (b2.length >= 2000) {
         const [w2, e2, c2] = wrapAudioContainer(b2);
-        const retry = (await runAsr(env, w2, e2, c2)).trim();
+        const retry = (await runAsr(env, w2, e2, c2, true)).trim();
         if (retry) {
           const t1 = Date.now();
           const translation = await translate(env, retry, srcLang, dstLang);
@@ -484,11 +484,9 @@ async function transcribeSegmentUrl(env: any, seg: Seg, srcLang: string, dstLang
   } catch { return empty; }
   if (bytes.length < 2000) return empty; // 过小的分片（占位/静音）
 
-  // HLS 分片按 URL 猜扩展名给 Groq 网关用（.aac→m4a、.mp3→mp3、.ts→mpeg）
-  const segExt = seg.url.toLowerCase().includes(".mp3") ? "mp3"
-    : (seg.url.toLowerCase().includes(".aac") ? "m4a" : "mpeg");
+  // HLS 分片走 CF AI（TS/AAC/MP3 容器识别好）；Groq 网关不支持 TS，useGroq=false
   const t0 = Date.now();
-  const text = (await runAsr(env, bytes, segExt, segExt === "m4a" ? "audio/mp4" : (segExt === "mp3" ? "audio/mpeg" : "video/mp2t"))).trim();
+  const text = (await runAsr(env, bytes, "mp3", "audio/mpeg", false)).trim();
   const asrMs = Date.now() - t0;
   if (!text) return empty;
   const t1 = Date.now();
@@ -504,21 +502,30 @@ async function transcribeSegmentUrl(env: any, seg: Seg, srcLang: string, dstLang
   };
 }
 
-async function runAsr(env: any, bytes: Uint8Array, ext = "mp3", ctype = "audio/mpeg"): Promise<string> {
+/** ASR：
+ *  - CF Workers AI（whisper-large-v3-turbo）：对标准容器（TS 分片 / M4A / MP3）识别好，
+ *    是 HLS 路径的主通道。
+ *  - Groq 网关兜底：**仅对裸流（ext=mp3/m4a，live 模式）启用**——Groq 不支持 TS 容器，
+ *    HLS 分片回落 Groq 必然 400。live 模式裸流 CF AI 识别率低，Groq 兜底提高成功率。
+ *  所以：`useGroq` 只在 live 裸流路径传 true。 */
+async function runAsr(env: any, bytes: Uint8Array, ext = "mp3", ctype = "audio/mpeg", useGroq = false): Promise<string> {
   const b64 = toB64(bytes);
   const model = "whisper-large-v3-turbo";
-  // 1) CF Workers AI（HLS 分片 = TS 容器，识别好）
+  // 1) CF Workers AI（标准容器首选；裸流 CF AI 识别率低但先试，失败再 Groq）
   try {
-    const res: any = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: b64, temperature: 0 });
-    const text = (res?.text ?? "").trim();
-    if (text) return text;
+    if (env.AI) {
+      const res: any = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: b64, temperature: 0 });
+      const text = (res?.text ?? "").trim();
+      if (text) return text;
+      // 空文本（可能是该段纯音乐，或裸流识别率低）→ 继续兜底
+    } else {
+      console.error("[asr] env.AI binding missing!");
+    }
   } catch (e) {
     console.error("[asr] CF AI failed:", e);
   }
-  // 2) Groq 网关兜底（裸流 MP3/ADTS 识别好；复用 radio-pwa-edge 的 /v1/audio/transcriptions
-  //    公开端点，其 GROQ_API_KEY 已配置在 CF Secrets，subtitle worker 无需另持有 key）
-  //    Groq 按「文件名 + content-type」判格式（白名单 flac/mp3/mp4/mpeg/mpga/m4a/ogg/opus/wav/webm），
-  //    必须传 audio.bin 会 400。
+  // 2) Groq 网关兜底（仅裸流 live 模式；TS 容器不走这里）
+  if (!useGroq) return "";
   try {
     const fd = new FormData();
     fd.append("file", new Blob([bytes], { type: ctype }), "audio." + ext);
@@ -661,6 +668,12 @@ async function handleDebugLive(request: Request, url: URL, env: any): Promise<Re
   return json({ ok: true, httpStatus, hasBody, bytes, fetch_ms: fetchMs, read_ms: readMs,
     asr_text: text, asr_err: asrErr, total_ms: Date.now() - t0, url: src.slice(0, 80), wrapped: true });
 }
+
+// ============================================================
+// 诊断端点保留：/api/cache-check（查某窗口缓存是否命中）、
+// /api/debug-live（同步抓 8s 直连流 + Groq 网关，返回字节数/ASR 结果）
+// 已移除 /api/asr-test（CF AI + Groq 双侧诊断，问题定位后删除）
+// ============================================================
 
 async function handleProbe(url: URL, env: any): Promise<Response> {
   const src = (url.searchParams.get("url") || "").trim();

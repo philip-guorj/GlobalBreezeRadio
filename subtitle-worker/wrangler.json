@@ -12,5 +12,9 @@
       "binding": "SUBTITLE_QUOTA",
       "id": "8a785155ac6741e28250b8e73285461d"
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI",
+    "type": "ai"
+  }
 }

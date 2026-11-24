@@ -27,6 +27,12 @@ cd subtitle-worker
 npx wrangler deploy
 ```
 
+> ⚠️ **AI binding 是生命线**（2026-11-24 事故记录）：`wrangler.json` 必须带
+> `"ai": { "binding": "AI", "type": "ai" }`。用本地 wrangler.json 部署会**整体覆盖**
+> 生产 binding——若漏写 AI，`env.AI` 变 undefined，CF AI 分支全部静默失败，
+> HLS 字幕全空、客户端卡在「字幕加载中」。部署后务必确认输出里有 `env.AI  AI`。
+> 诊断端点 `/api/debug-live`（直连流）+ `/api/cache-check` 可排查 ASR 链路。
+
 **这是生产基础设施**（字幕服务直连用户），改动前需用户明确批准。
 
 ## 当前限制（v0.2）
