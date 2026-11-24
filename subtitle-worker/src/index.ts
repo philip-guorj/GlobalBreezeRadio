@@ -37,6 +37,7 @@ const MAX_SEGMENTS_PER_TICK = 4; // 每次轮询最多转写 4 段（v0.3 调优
 const PLAYLIST_TTL_MS = 4000;    // 播放列表缓存
 const CAPTION_TTL_S = 3600;      // 字幕缓存（同一分片/窗口只转一次）
 const LIVE_WINDOW_S = 8;         // live 模式：墙钟窗口 8s（对齐 HLS 6.4s 分片量级）
+const LIVE_CAPTURE_S = 12;       // live 模式：实际抓取时长 12s（>8s，留 4s 余量避免尾部截断破坏帧）
 const ORIGIN_ALLOW = /(^|\.)breezeradio\.com\.cn$|^localhost$|^127\.0\.0\.1$/;
 
 export default {
@@ -47,13 +48,24 @@ export default {
       return new Response(testPage(), { headers: { "content-type": "text/html; charset=utf-8" } });
     }
     if (url.pathname === "/api/subtitle") {
-      return handleSubtitle(request, url, env);
+      try {
+        return await handleSubtitle(request, url, env, ctx);
+      } catch (e: any) {
+        console.error("[subtitle]", e?.stack || e);
+        return json({ supported: false, reason: "internal: " + String(e?.message || e) }, 500, request.headers.get("Origin") || "");
+      }
     }
     if (url.pathname === "/api/status") {
       return json({ ok: true, service: "broadcast-subtitle", version: "0.3" });
     }
     if (url.pathname === "/api/probe") {
       return handleProbe(url, env);
+    }
+    if (url.pathname === "/api/cache-check") {
+      return handleCacheCheck(url);
+    }
+    if (url.pathname === "/api/debug-live") {
+      return handleDebugLive(request, url, env);
     }
     return new Response("not found", { status: 404 });
   },
@@ -63,7 +75,7 @@ export default {
 // 字幕接口：GET /api/subtitle?url=<m3u8>&sn=<客户端当前分片序号>
 // 返回 { supported, latest_sn, captions:[{sn,text,translation,...}] }
 // ============================================================
-async function handleSubtitle(request: Request, url: URL, env: any): Promise<Response> {
+async function handleSubtitle(request: Request, url: URL, env: any, ctx: ExecutionContext): Promise<Response> {
   const origin = request.headers.get("Origin") || "";
   const host = origin ? safeHost(origin) : "";
   if (origin && !ORIGIN_ALLOW.test(host)) {
@@ -150,35 +162,50 @@ async function handleLiveSubtitle(
 ): Promise<Response> {
   const edgeWin = Math.floor(Date.now() / 1000 / LIVE_WINDOW_S);
 
-  // 客户端 sn 领先太多（不可能，实时流无回溯）：只报当前窗口
-  if (clientSn > edgeWin + 1) {
-    return json({ supported: true, latest_sn: edgeWin, avg_duration_s: LIVE_WINDOW_S, captions: [], mode: "live" }, 200, origin);
-  }
-
   const hits: Caption[] = [];
   const pending: number[] = [];
-  // 客户端「前方」窗口：clientSn+1 .. min(edgeWin, clientSn+MAX_AHEAD)
-  // 可抓的只有 edgeWin（正在进行的窗口，实时流只能从「现在」起读）
-  for (let win = Math.max(clientSn + 1, edgeWin - 1); win <= Math.min(edgeWin, clientSn + MAX_AHEAD); win++) {
-    const cached = await liveCaptionCacheGet(win, src, srcLang, dstLang);
-    if (cached) { if (cached.text) hits.push(cached); continue; }
-    const lockKey = win + "|" + src + "|" + srcLang + ">" + dstLang;
-    if (win === edgeWin && !LIVE_INFLIGHT.has(lockKey)) {
+
+  // 实时流只能抓「现在」的窗口（edgeWin）。
+  // 客户端 sn 落后太多（> MAX_AHEAD 个窗口）：中间窗口音频已过去抓不到，
+  // 直接返回空 captions + latest_sn，客户端下次按 latest_sn 对齐（不阻塞）。
+  if (clientSn < edgeWin - MAX_AHEAD) {
+    return json({
+      supported: true, latest_sn: edgeWin, avg_duration_s: LIVE_WINDOW_S,
+      captions: [], pending, mode: "live",
+    }, 200, origin);
+  }
+
+  // 客户端「前方」窗口：edgeWin-1（上一窗口，可能已缓存）+ edgeWin（正在抓）
+  // edgeWin-1：音频已在过去 0–8s 内被抓过（若有人先轮询过），查缓存直接返回；
+  //   没缓存则不抓（实时流无回溯），不进 pending。
+  const prevWin = edgeWin - 1;
+  const prevCached = await liveCaptionCacheGet(prevWin, src, srcLang, dstLang);
+  if (prevCached && prevCached.text) hits.push(prevCached);
+
+  // edgeWin：当前窗口，没缓存就启动后台抓取（waitUntil，不阻塞本次请求）
+  const curCached = await liveCaptionCacheGet(edgeWin, src, srcLang, dstLang);
+  if (curCached) {
+    if (curCached.text) hits.push(curCached);
+  } else {
+    const lockKey = edgeWin + "|" + src + "|" + srcLang + ">" + dstLang;
+    if (!LIVE_INFLIGHT.has(lockKey)) {
       LIVE_INFLIGHT.add(lockKey);
-      const seg: Seg = { sn: win, url: src, dur: LIVE_WINDOW_S, startMs: win * LIVE_WINDOW_S * 1000 };
+      const seg: Seg = { sn: edgeWin, url: src, dur: LIVE_WINDOW_S, startMs: edgeWin * LIVE_WINDOW_S * 1000 };
       ctx.waitUntil((async () => {
         try {
+          const t0 = Date.now();
           const cap = await transcribeLiveWindow(env, seg, src, srcLang, dstLang);
+          console.log("[live] win=" + edgeWin + " bytes_ok=" + (cap.duration_ms > 0) + " text=" + (cap.text ? cap.text.slice(0, 40) : "(empty)") + " asr_ms=" + cap.asr_ms + " total_ms=" + (Date.now() - t0));
           await liveCaptionCachePut(win, src, cap, srcLang, dstLang);
           if (cap.text) await quotaAdd(env, quotaScope, cap.duration_ms / 1000);
         } catch (e) {
-          console.error("[live]", e);
+          console.error("[live] win=" + edgeWin + " error=" + (e?.message || e));
         } finally {
           LIVE_INFLIGHT.delete(lockKey);
         }
       })());
     }
-    pending.push(win);
+    pending.push(edgeWin);
   }
 
   hits.sort((a, b) => a.sn - b.sn);
@@ -213,36 +240,140 @@ async function liveCaptionCachePut(win: number, src: string, cap: Caption, srcLa
 }
 
 /** 从实时流读 LIVE_WINDOW_S 秒音频，转写 + 翻译 */
+/** 按帧同步字对齐裸音频，丢弃首尾碎片（CF 边缘 chunk 边界可能切在半个 MP3/ADTS 帧中间，
+ *  导致 Groq/whisper 解码失败「could not process file」。只保留「从第一个同步字起、
+ *  到最后一个同步字止」的完整帧序列）。对 MP3（FF Ex）/ ADTS（FF Fx &F0==F0）通用。 */
+function alignAudioFrames(raw: Uint8Array): Uint8Array {
+  if (raw.length < 32) return raw;
+  // 找所有帧同步位置（FF Ex 或 FF Fx &F0==F0）
+  const syncs: number[] = [];
+  for (let i = 0; i + 1 < raw.length && syncs.length < 200000; i++) {
+    if (raw[i] === 0xff && ((raw[i + 1] & 0xe0) === 0xe0 || (raw[i + 1] & 0xf0) === 0xf0)) {
+      syncs.push(i);
+      i++; // 跳 2 字节
+    }
+  }
+  if (syncs.length < 4) return raw; // 同步字太少，非标准裸流，原样
+  // 从第 2 个同步字起（跳过开头碎片），到倒数第 2 个前（丢弃末尾半帧）。
+  // 不砍太多就原样的逻辑：哪怕砍剩一半，完整帧也比带碎片强（Groq 对碎片解失败）。
+  const start = syncs[1];
+  const end = syncs[syncs.length - 2];
+  if (end - start < 1024) return raw; // 砍到不足 1KB 就没意义，原样
+  return raw.subarray(start, end);
+}
+
+/** 裸流 → 标准容器封装（whisper 识别率修正）：
+ *  - 裸 MP3 帧（FF Ex）：whisper/Groq 对裸 MP3 帧识别良好，**原样传**。
+ *  - 裸 AAC/ADTS（FF Fx &F0==F0）：封装最小 M4A（ftyp+mdat，剥 ADTS 头为 raw AAC ES-Format）。
+ *  返回 [封装后字节, 建议扩展名, content-type]。 */
+function wrapAudioContainer(raw: Uint8Array): [Uint8Array, string, string] {
+  if (raw.length < 16) return [raw, "mp3", "audio/mpeg"];
+  const b0 = raw[0], b1 = raw[1];
+
+  // 已是标准容器 → 不动（按首字节猜类型）
+  if (raw.subarray(0, 3).toString("latin1") === "ID3") return [raw, "mp3", "audio/mpeg"];
+  if (raw.subarray(4, 8).toString("latin1") === "ftyp") return [raw, "m4a", "audio/mp4"];
+
+  // 裸 MP3 帧（FF Ex，&E0==E0 且 &F0!=F0）→ 原样
+  if (b0 === 0xff && (b1 & 0xe0) === 0xe0 && (b1 & 0xf0) !== 0xf0) return [raw, "mp3", "audio/mpeg"];
+
+  // 裸 AAC/ADTS（FF Fx，&F0==F0，非 MP3）→ 剥 ADTS 头封装 M4A
+  if (b0 === 0xff && (b1 & 0xf0) === 0xf0) {
+    const frames: Uint8Array[] = [];
+    let off = 0;
+    while (off + 7 < raw.length) {
+      if (raw[off] === 0xff && (raw[off + 1] & 0xf0) === 0xf0) {
+        let next = off + 7;
+        while (next + 1 < raw.length && !(raw[next] === 0xff && (raw[next + 1] & 0xf0) === 0xf0)) next++;
+        const payloadLen = next - (off + 7);
+        if (payloadLen <= 0) break;
+        frames.push(raw.subarray(off + 7, off + 7 + payloadLen));
+        off = next;
+      } else {
+        off += 1;
+      }
+    }
+    if (frames.length < 2) return [raw, "m4a", "audio/mp4"]; // 剥不出有效帧 → 原样
+    const rawTotal = frames.reduce((a, f) => a + f.length, 0);
+    const ftyp = new Uint8Array([
+      0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20,
+      0, 0, 0, 0, 0x4d, 0x34, 0x41, 0x20, 0x49, 0x53, 0x4f, 0x4d, 0, 0,
+    ]);
+    const mdatSize = 8 + rawTotal;
+    const out = new Uint8Array(ftyp.length + 8 + rawTotal);
+    out.set(ftyp, 0);
+    out[ftyp.length] = (mdatSize >>> 24) & 0xff;
+    out[ftyp.length + 1] = (mdatSize >>> 16) & 0xff;
+    out[ftyp.length + 2] = (mdatSize >>> 8) & 0xff;
+    out[ftyp.length + 3] = mdatSize & 0xff;
+    out[ftyp.length + 4] = 0x6d; out[ftyp.length + 5] = 0x64;
+    out[ftyp.length + 6] = 0x61; out[ftyp.length + 7] = 0x74;
+    let w = ftyp.length + 8;
+    for (const f of frames) { out.set(f, w); w += f.length; }
+    return [out, "m4a", "audio/mp4"];
+  }
+
+  // 未知格式 → 原样
+  return [raw, "mp3", "audio/mpeg"];
+}
+
 async function transcribeLiveWindow(env: any, seg: Seg, src: string, srcLang: string, dstLang: string): Promise<Caption> {
   const empty: Caption = { sn: seg.sn, text: "", translation: "", duration_ms: Math.round(seg.dur * 1000), asr_ms: 0, translate_ms: 0 };
   let bytes: Uint8Array;
   try {
-    // 读「从当前时刻起」的 LIVE_WINDOW_S 秒实时流：
-    // fetch 流式读，读到 LIVE_WINDOW_S 秒（墙钟）或 LIVE_WINDOW_S * 16KB/s（按 128kbps 估）的字节就停。
-    // 实时流按 1x 速度出数据，所以读满 LIVE_WINDOW_S 秒墙钟 ≈ 拿到 LIVE_WINDOW_S 秒音频。
+    // 读「从当前时刻起」的 LIVE_WINDOW_S 秒实时流。
+    // 关键：不按字节上限截断（256KB 截断会切在半个 MP3 帧中间，Groq/whisper 解码失败
+    // 报「could not process file」），而是**严格按墙钟读满 LIVE_WINDOW_S 秒**——
+    // 实时流按 1x 速度出数据，读满墙钟 = 拿到恰好 LIVE_WINDOW_S 秒的完整音频（帧对齐）。
+    // CF 边缘可能预缓冲（reader.read() 瞬时返回大量数据），但墙钟上限保证最多读
+    // LIVE_WINDOW_S 秒，不会超；若 CF 预缓冲不足则读到多少是多少（仍完整，不半帧截断）。
     const t0 = Date.now();
-    const maxMs = LIVE_WINDOW_S * 1000 + 1500; // 留 1.5s 缓冲
-    const r = await fetch(src, { headers: { "user-agent": "BreezeRadio-Subtitle/0.3", "accept": "audio/*, application/octet-stream" } });
-    if (!r.ok || !r.body) return empty;
+    // 抓取 LIVE_CAPTURE_S 秒（12s，比窗口 8s 多 4s 余量），帧对齐后砍到 ~8s 完整音频
+    const maxMs = LIVE_CAPTURE_S * 1000 + 1500;
+    const r = await fetch(src, {
+      signal: AbortSignal.timeout(maxMs + 3000),
+      headers: { "user-agent": "BreezeRadio-Subtitle/0.3", "accept": "audio/*, application/octet-stream" },
+    });
+    if (!r.ok || !r.body) {
+      console.log("[live] fetch http=" + r.status + " hasBody=" + !!r.body + " url=" + src.slice(0, 80));
+      return empty;
+    }
     const reader = r.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
     while (Date.now() - t0 < maxMs) {
-      const { value, done } = await reader.read();
+      const { value, done } = await Promise.race([
+        reader.read(),
+        new Promise<ReadableStreamReadResult<Uint8Array>>((resolve) =>
+          setTimeout(() => resolve({ value: undefined, done: true }), Math.max(0, maxMs - (Date.now() - t0)) + 200)
+        ),
+      ]);
       if (done) break;
       if (value) { chunks.push(value); total += value.length; }
-      // 字节数上限保护（防止 128kbps 以上流读超）：LIVE_WINDOW_S * 32KB（256kbps 上限）
-      if (total >= LIVE_WINDOW_S * 32 * 1024) break;
+      // 不再按 256KB 截断（会切半帧）；只按墙钟上限。
     }
     try { await reader.cancel(); } catch { /* ignore */ }
+    console.log("[live] captured bytes=" + total + " ms=" + (Date.now() - t0) + " url=" + src.slice(0, 60));
     bytes = new Uint8Array(chunks.reduce((a, c) => a + c.length, 0));
     let off = 0;
     for (const c of chunks) { bytes.set(c, off); off += c.length; }
-  } catch { return empty; }
+  } catch (e: any) {
+    console.error("[live] capture error " + (e?.message || e));
+    return empty;
+  }
   if (bytes.length < 2000) return empty;
 
+  // CF 边缘读出的裸流可能在 chunk 边界切半帧 → 先按帧同步字对齐（丢首尾碎片），
+  // 再做裸流→容器封装。否则 Groq/whisper 报「could not process file」。
+  bytes = alignAudioFrames(bytes);
+  if (bytes.length < 2000) return empty;
+
+  // 裸流 → 标准容器：whisper（CF AI 底层 ffmpeg）对「裸 ADTS/MP3 帧序列」识别率低，
+  // 对「标准容器（m4a/mp3）」识别正常。这里手工封装并返回 [字节, 扩展名, content-type]。
+  const [wrapped, ext, ctype] = wrapAudioContainer(bytes);
+
   const t0 = Date.now();
-  const text = (await runAsr(env, bytes)).trim();
+  const text = (await runAsr(env, wrapped, ext, ctype)).trim();
   const asrMs = Date.now() - t0;
   if (!text) return empty;
   const t1 = Date.now();
@@ -319,8 +450,11 @@ async function transcribeSegmentUrl(env: any, seg: Seg, srcLang: string, dstLang
   } catch { return empty; }
   if (bytes.length < 2000) return empty; // 过小的分片（占位/静音）
 
+  // HLS 分片按 URL 猜扩展名给 Groq 网关用（.aac→m4a、.mp3→mp3、.ts→mpeg）
+  const segExt = seg.url.toLowerCase().includes(".mp3") ? "mp3"
+    : (seg.url.toLowerCase().includes(".aac") ? "m4a" : "mpeg");
   const t0 = Date.now();
-  const text = (await runAsr(env, bytes)).trim();
+  const text = (await runAsr(env, bytes, segExt, segExt === "m4a" ? "audio/mp4" : (segExt === "mp3" ? "audio/mpeg" : "video/mp2t"))).trim();
   const asrMs = Date.now() - t0;
   if (!text) return empty;
   const t1 = Date.now();
@@ -336,13 +470,43 @@ async function transcribeSegmentUrl(env: any, seg: Seg, srcLang: string, dstLang
   };
 }
 
-async function runAsr(env: any, bytes: Uint8Array): Promise<string> {
+async function runAsr(env: any, bytes: Uint8Array, ext = "mp3", ctype = "audio/mpeg"): Promise<string> {
   const b64 = toB64(bytes);
+  const model = "whisper-large-v3-turbo";
+  // 1) CF Workers AI（HLS 分片 = TS 容器，识别好）
   try {
     const res: any = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: b64, temperature: 0 });
-    return res?.text ?? "";
+    const text = (res?.text ?? "").trim();
+    if (text) return text;
   } catch (e) {
-    console.error("[asr]", e);
+    console.error("[asr] CF AI failed:", e);
+  }
+  // 2) Groq 网关兜底（裸流 MP3/ADTS 识别好；复用 radio-pwa-edge 的 /v1/audio/transcriptions
+  //    公开端点，其 GROQ_API_KEY 已配置在 CF Secrets，subtitle worker 无需另持有 key）
+  //    Groq 按「文件名 + content-type」判格式（白名单 flac/mp3/mp4/mpeg/mpga/m4a/ogg/opus/wav/webm），
+  //    必须传 audio.bin 会 400。
+  try {
+    const fd = new FormData();
+    fd.append("file", new Blob([bytes], { type: ctype }), "audio." + ext);
+    fd.append("model", model);
+    const tr0 = Date.now();
+    const r = await fetch("https://models.breezeradio.com.cn/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { "user-agent": "BreezeRadio-Subtitle/0.3" },
+      body: fd,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) {
+      const bodyTxt = await r.text().catch(() => "");
+      console.error("[asr] groq gateway http", r.status, bodyTxt.slice(0, 200));
+      return "";
+    }
+    const j: any = await r.json();
+    if (j?.error) { console.error("[asr] groq gateway err", j.error, "ms=", Date.now() - tr0); return ""; }
+    console.log("[asr] groq gateway ok ms=" + (Date.now() - tr0) + " ext=" + ext + " text_len=" + (j?.text || "").length);
+    return (j?.text ?? "").trim();
+  } catch (e) {
+    console.error("[asr] groq gateway failed:", e);
     return "";
   }
 }
@@ -387,6 +551,83 @@ async function translate(env: any, text: string, srcLang = "English", dstLang = 
 // ============================================================
 // 诊断：/api/probe?url=<m3u8>  → 播放列表可解析性 + 首个分片大小
 // ============================================================
+async function handleCacheCheck(url: URL): Promise<Response> {
+  const src = (url.searchParams.get("url") || "").trim();
+  const win = parseInt(url.searchParams.get("win") || "0", 10) || 0;
+  const srcLang = url.searchParams.get("src") || "English";
+  const dstLang = url.searchParams.get("dst") || "Chinese";
+  const cached = await liveCaptionCacheGet(win, src, srcLang, dstLang);
+  return json({ win, src: src.slice(0, 80), found: !!cached, text: cached ? (cached.text || "(empty)").slice(0, 100) : null, asr_ms: cached ? cached.asr_ms : null });
+}
+
+/** 同步抓取一次直连流（不走 waitUntil），返回诊断信息：fetch 状态 / 字节数 / 耗时 / ASR 结果 */
+async function handleDebugLive(request: Request, url: URL, env: any): Promise<Response> {
+  const src = (url.searchParams.get("url") || "").trim();
+  if (!isAllowedAudioUrl(src)) return json({ ok: false, reason: "url_not_allowed" });
+  const t0 = Date.now();
+  let httpStatus = 0, hasBody = false, bytes = 0, fetchMs = 0, readMs = 0;
+  let text = "";
+  let asrErr = "";
+  let allBytes: Uint8Array | null = null;
+  try {
+    const r = await fetch(src, {
+      signal: AbortSignal.timeout(12000),
+      headers: { "user-agent": "BreezeRadio-Subtitle/0.3", "accept": "audio/*, application/octet-stream" },
+    });
+    httpStatus = r.status; hasBody = !!r.body;
+    if (r.body) {
+      const t1 = Date.now();
+      const reader = r.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      const maxMs = 8000 + 1500; // 诊断用 8s（避免同步超时；生产 transcribeLiveWindow 用 LIVE_CAPTURE_S）
+      while (Date.now() - t1 < maxMs) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) { chunks.push(value); total += value.length; }
+        // 不按字节截断（避免切半帧），只按墙钟上限
+      }
+      try { await reader.cancel(); } catch { /* ignore */ }
+      readMs = Date.now() - t1;
+      bytes = total;
+      if (total >= 2000) {
+        allBytes = new Uint8Array(total);
+        let off = 0;
+        for (const c of chunks) { allBytes.set(c, off); off += c.length; }
+        allBytes = alignAudioFrames(allBytes); // 丢首尾半帧，Groq 才能解
+      }
+    }
+    fetchMs = Date.now() - t0;
+    if (allBytes) {
+      const [wrapped, ext, ctype] = wrapAudioContainer(allBytes);
+      const t2 = Date.now();
+      // 直接走 Groq 网关（不经 runAsr 的 CF AI 前置，纯诊断）
+      try {
+        const fd = new FormData();
+        fd.append("file", new Blob([wrapped], { type: ctype }), "audio." + ext);
+        fd.append("model", "whisper-large-v3-turbo");
+        const gr = await fetch("https://models.breezeradio.com.cn/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { "user-agent": "BreezeRadio-Subtitle/0.3" },
+          body: fd,
+          signal: AbortSignal.timeout(30000),
+        });
+        const gj: any = await gr.json().catch(() => ({}));
+        if (!gr.ok) asrErr = "groq http " + gr.status + " " + JSON.stringify(gj).slice(0, 150);
+        else if (gj?.error) asrErr = String(gj.error).slice(0, 150);
+        else text = (gj?.text || "").trim().slice(0, 120);
+        console.log("[debug-live] groq http=" + gr.status + " text=" + text + " err=" + asrErr);
+      } catch (e: any) {
+        asrErr = "groq exc " + String(e?.message || e);
+      }
+    }
+  } catch (e: any) {
+    return json({ ok: false, error: String(e?.message || e), httpStatus, bytes, total_ms: Date.now() - t0 });
+  }
+  return json({ ok: true, httpStatus, hasBody, bytes, fetch_ms: fetchMs, read_ms: readMs,
+    asr_text: text, asr_err: asrErr, total_ms: Date.now() - t0, url: src.slice(0, 80), wrapped: true });
+}
+
 async function handleProbe(url: URL, env: any): Promise<Response> {
   const src = (url.searchParams.get("url") || "").trim();
   if (!isAllowedHlsUrl(src)) return json({ ok: false, reason: "url_not_allowed" });

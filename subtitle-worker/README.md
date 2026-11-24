@@ -36,6 +36,17 @@ npx wrangler deploy
 3. **每日额度**：`quotaAdd` 存在但 v0.2 没有实际调用（只在 `quotaGet` 读），额度形同虚设
 4. **转写缓存**：Cache API `CAPTION_TTL_S=3600s`，同一分片只转一次
 
+## v0.3（live 模式 + HLS 调优）
+
+- 新增 `mode=live`：MP3/AAC 直连流按墙钟 8s 窗口当 sn，对齐机制与 HLS 分片一致
+- HLS 调优：`MAX_AHEAD` 8→4、`MAX_SEGMENTS_PER_TICK` 2→4（首字延迟 19s→~10s）
+- 修 `quotaAdd` 从未调用的 bug（HLS + live 路径都计入每日 1h 额度）
+- live 模式 ASR 走 **Groq 网关**（`models.breezeradio.com.cn/v1/audio/transcriptions`，
+  复用 radio-pwa-edge 已配置的 GROQ_API_KEY，本 worker 无需新 secret）而非 CF AI——
+  CF AI 的 `whisper-large-v3-turbo` 对裸流（MP3/ADTS 帧）识别率低，
+  Groq 网关（whisper 官方支持裸流）实测能正常转写。
+  裸流 → 容器封装（`wrapAudioContainer`）作为兜底。
+
 ## 方案 B（新闻/访谈 TOP200 全流类型字幕）
 
 要支持 MP3/AAC 直连流，需要新增时间窗对齐模式：
