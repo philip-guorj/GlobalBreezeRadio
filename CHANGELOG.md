@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1753 | 7.14.1 | 2026-11-24 | patch | 修复「离开极简页暂停后无法自动恢复」：stop()/stopLocal() 内部会 stopVisWatch()，守卫暂停时把巡检定时器也一并清掉，没人负责发现用户回到前端 → 字幕永不恢复（真机复现）。暂停分支改为停完立即重新 startVisWatch() |
 | 1752 | 7.14.0 | 2026-11-24 | minor | 极简播放页不在前端时字幕暂停（用户指定）：新增 minimalPageInFront() 判定（document.hidden + PureListen.isOpen + 分栏 br-main-split + computed opacity，因为 .pl-view 用 opacity 显隐、rect 始终有面积），800ms 巡检；离开前端即停采集与云端轮询（省电省流量省翻译费），回到前端按原模式自动恢复（原端侧/云端、原试用态），用户主动关字幕则不自动恢复 |
 | 1751 | 7.13.3 | 2026-11-24 | patch | 扫码页文案随套餐联动：选中字幕 SVIP 时，标题改「开通字幕 SVIP」、提交按钮改「上传付款截图，开通字幕 SVIP」（原先固定写「开通 VIP」，用户看不出在买什么）；权益说明条仍用绿色高亮提示「含 VIP 全部权益」 |
 | 1750 | 7.13.2 | 2026-11-24 | patch | 修复 i18n 键位交错：字幕套餐三组文案（vipWechatPlanSubtitle / vipWechatSubtitleIncludesVip / vipSubtitleActivated）被误插到中文字典，导致中文界面显示英文「Subtitle SVIP」；已移到英文块，并校验全部新增键在中英各出现 1 次 |

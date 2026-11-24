@@ -494,6 +494,9 @@
             } finally {
                 _pausingByWatcher = false;
             }
+            // stop/stopLocal 内部会 stopVisWatch()，但"守卫暂停"必须保留巡检，
+            // 否则没有人负责发现用户回到了前端 → 字幕永远不恢复（真机踩到）。
+            startVisWatch();
             return;
         }
         if (front && !st.on && _pausedByHidden) {
