@@ -692,15 +692,22 @@ public class LocalSubtitleEngine {
         asrExecutor.shutdown();
     }
 
+    /**
+     * 语言标签归一化为"主语言子标签"：zh-CN → zh、it-IT → it、fil-PH → fil。
+     *
+     * 旧实现只认 zh/ja/ko/fr/de/es 六种，其余一律当英文 —— 于是意大利语、荷兰语、
+     * 阿拉伯语等电台会被误判成英文，导致"源语言 == 目标语言"判断错误
+     * （例如意大利语台 + 英文界面时不会翻译）。改成通用取子标签后无需穷举。
+     */
     private static String normalizeLang(String tag) {
         if (tag == null || tag.isEmpty()) return "en";
-        String s = tag.toLowerCase();
-        if (s.startsWith("zh")) return "zh";
-        if (s.startsWith("ja")) return "ja";
-        if (s.startsWith("ko")) return "ko";
-        if (s.startsWith("fr")) return "fr";
-        if (s.startsWith("de")) return "de";
-        if (s.startsWith("es")) return "es";
-        return "en";
+        String s = tag.toLowerCase().trim();
+        int cut = s.indexOf('-');
+        String base = cut > 0 ? s.substring(0, cut) : s;
+        if (base.isEmpty()) return "en";
+        if (base.equals("cmn") || base.equals("mandarin")) return "zh";
+        if (base.equals("chinese")) return "zh";
+        if (base.equals("english")) return "en";
+        return base;
     }
 }

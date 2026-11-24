@@ -484,14 +484,57 @@
         return ui.indexOf('en') === 0 ? 'en-US' : 'zh-CN';
     }
 
+    /**
+     * 电台语言 → BCP-47 标签（字幕识别源语言）。
+     *
+     * 注意：stations 数据里的 language 字段是**完整语言名**（Chinese / French /
+     * German / Italian / Dutch / Spanish / Arabic / Hindi…），也有少量小写变体和
+     * 语言码（chinese / zh / nl / it），还可能出现 "English,Filipino" 这种多值。
+     * 旧实现只按 zh / ja / fr 前缀匹配 → Chinese 被当成英文，
+     * German / Italian / Dutch / Spanish / Arabic / Hindi 全部落到英文，
+     * 导致识别源语言与翻译方向都错（2026-11-24 修真）。
+     */
+    var LANG_TAG = {
+        chinese: 'zh-CN', zh: 'zh-CN', cmn: 'zh-CN', mandarin: 'zh-CN',
+        english: 'en', en: 'en',
+        japanese: 'ja-JP', ja: 'ja-JP',
+        korean: 'ko-KR', ko: 'ko-KR',
+        french: 'fr-FR', fr: 'fr-FR',
+        german: 'de-DE', de: 'de-DE',
+        spanish: 'es-ES', es: 'es-ES',
+        italian: 'it-IT', it: 'it-IT',
+        dutch: 'nl-NL', nl: 'nl-NL',
+        portuguese: 'pt-PT', pt: 'pt-PT',
+        russian: 'ru-RU', ru: 'ru-RU',
+        arabic: 'ar', ar: 'ar',
+        hindi: 'hi', hi: 'hi',
+        turkish: 'tr-TR', tr: 'tr-TR',
+        polish: 'pl-PL', pl: 'pl-PL',
+        swedish: 'sv-SE', sv: 'sv-SE',
+        norwegian: 'no', no: 'no',
+        danish: 'da-DK', da: 'da-DK',
+        finnish: 'fi-FI', fi: 'fi-FI',
+        greek: 'el-GR', el: 'el-GR',
+        hebrew: 'he', he: 'he',
+        thai: 'th-TH', th: 'th-TH',
+        vietnamese: 'vi-VN', vi: 'vi-VN',
+        indonesian: 'id-ID', id: 'id-ID',
+        malay: 'ms-MY', ms: 'ms-MY',
+        filipino: 'fil-PH', tagalog: 'fil-PH',
+        ukrainian: 'uk-UA', uk: 'uk-UA',
+        czech: 'cs-CZ', cs: 'cs-CZ',
+        hungarian: 'hu-HU', hu: 'hu-HU',
+        romanian: 'ro-RO', ro: 'ro-RO'
+    };
+
     function langOf(station) {
-        var raw = String((station && station.language) || 'en').toLowerCase();
-        if (raw.indexOf('zh') === 0 || raw === 'cmn') return 'zh-CN';
-        if (raw.indexOf('ja') === 0) return 'ja-JP';
-        if (raw.indexOf('ko') === 0) return 'ko-KR';
-        if (raw.indexOf('fr') === 0) return 'fr-FR';
-        if (raw.indexOf('de') === 0) return 'de-DE';
-        if (raw.indexOf('es') === 0) return 'es-ES';
+        var raw = String((station && station.language) || 'en').toLowerCase().trim();
+        // 多值如 "English,Filipino" 取第一个
+        var first = raw.split(/[,;/|]/)[0].trim();
+        if (LANG_TAG[first]) return LANG_TAG[first];
+        // 已经是 BCP-47（zh-cn / en-us）→ 用主语言子标签再查一次
+        var base = first.split('-')[0];
+        if (LANG_TAG[base]) return LANG_TAG[base];
         return 'en';
     }
 
