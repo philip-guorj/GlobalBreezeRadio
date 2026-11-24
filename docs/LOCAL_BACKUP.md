@@ -28,7 +28,7 @@
 |---|---|---|---|
 | 服务器 | `/home/ubuntu/radio-pwa-backups/` | 3 天 | 兜底（crontab 生成） |
 | 本地主落地 | `~/breeze-backup/YYYYMMDD/` | 14 天 | 可靠、可校验的主副本（内置盘） |
-| 微云副本 | `~/Documents/Weiyun/breeze-backup/YYYYMMDD/` | 3 天 | 由微云客户端自动上云，异地副本 |
+| 微云副本 | `~/Documents/Weiyun/BRbackup/YYYYMMDD/` | 3 天 | 由微云客户端自动上云，异地副本 |
 
 要点：
 

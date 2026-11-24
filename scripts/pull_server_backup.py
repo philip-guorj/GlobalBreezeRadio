@@ -15,7 +15,7 @@
 调度：~/Library/LaunchAgents/com.breezeradio.pull-backup.plist（每日 03:00）
 环境变量：
   BR_LOCAL_BACKUP_ROOT   本地主落地根，默认 ~/breeze-backup
-  BR_WEIYUN_BACKUP_ROOT  微云副本根，默认 ~/Documents/Weiyun/breeze-backup
+  BR_WEIYUN_BACKUP_ROOT  微云副本根，默认 ~/Documents/Weiyun/BRbackup
   BR_LOCAL_KEEP_DAYS     本地保留天数，默认 14
   BR_WEIYUN_KEEP_DAYS    微云保留天数，默认 3（微云空间有限）
   BR_DB_STALE_WARN_DAYS  数据库 dump 陈旧告警阈值，默认 2
@@ -40,7 +40,7 @@ except ImportError:
 
 HOME = os.path.expanduser("~")
 LOCAL_ROOT = os.getenv("BR_LOCAL_BACKUP_ROOT", os.path.join(HOME, "breeze-backup"))
-WEIYUN_ROOT = os.getenv("BR_WEIYUN_BACKUP_ROOT", os.path.join(HOME, "Documents/Weiyun/breeze-backup"))
+WEIYUN_ROOT = os.getenv("BR_WEIYUN_BACKUP_ROOT", os.path.join(HOME, "Documents/Weiyun/BRbackup"))
 REMOTE_DIR = os.getenv("BR_REMOTE_BACKUP_DIR", "/home/ubuntu/radio-pwa-backups")
 PATTERNS = ("db-*.sql.gz", "www-breezeradio-*.tar.gz", "radio-pwa-*.tar.gz")
 LOCAL_KEEP_DAYS = int(os.getenv("BR_LOCAL_KEEP_DAYS", "14"))
@@ -203,8 +203,8 @@ def main():
         weiyun_day = date_dir(WEIYUN_ROOT)
         for fname in ok:
             src = os.path.join(local_day, fname)
-            size = os.path.getsize(src) if not DRY_RUN else 0
-            old = already_have(WEIYUN_ROOT, fname, size) if not DRY_RUN else None
+            size = os.path.getsize(src) if os.path.exists(src) else 0
+            old = already_have(WEIYUN_ROOT, fname, size)
             if old:
                 log(f"微云已有 {fname}（{old}），跳过复制")
                 continue
