@@ -59,8 +59,12 @@ public class LocalSubtitleEngine {
     private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 4;
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
     private static final int BACKLOG_LIMIT = 8;
-    /** 渐进对齐：初始显示缓冲与收敛窗口（用户指定 30 秒内调整到位）。 */
-    private static final long ALIGN_START_LAG_MS = 1200;
+    /**
+     * 换台/起播后的字幕启动延迟（用户指定 6 秒）：新电台先播 6 秒再开字幕，
+     * 让 ASR 从干净的音频起点开始，避免把换台瞬间的杂音变成字幕。
+     */
+    private static final long START_DELAY_MS = 6000;
+    /** 起播后渐进对齐的收敛窗口：6s→0 在 30 秒内平滑收敛，之后无额外缓冲。 */
     private static final long ALIGN_WINDOW_MS = 30000;
     /** 一屏最多显示的原文/译文长度（约 2 行），超出保留尾部；CSS 再按 2 行截断兜底。 */
     private static final int MAX_ORIG_CHARS = 160;
@@ -490,9 +494,9 @@ public class LocalSubtitleEngine {
     private long progressiveLagMs() {
         long elapsed = System.currentTimeMillis() - sessionStartMs;
         if (elapsed >= ALIGN_WINDOW_MS) return 0;
-        if (elapsed < 0) return ALIGN_START_LAG_MS;
+        if (elapsed < 0) return START_DELAY_MS;
         double ratio = 1.0 - (double) elapsed / ALIGN_WINDOW_MS;
-        return (long) (ALIGN_START_LAG_MS * ratio);
+        return (long) (START_DELAY_MS * ratio);
     }
 
     /** 在指定墙钟时刻执行（已过时立即执行）；用单线程调度器保证顺序。 */

@@ -393,6 +393,7 @@
     }
 
     function stopLocal(notify) {
+        if (_resumeTimer) { clearTimeout(_resumeTimer); _resumeTimer = null; }
         st.on = false;
         st.localMode = false;
         st.localTrans = '';
@@ -405,6 +406,22 @@
 
     // 原生 ensureReady 完成 → 开始采集 + 流式识别
     var _localFallbackToasted = false;
+    // 换台后自动重启字幕的定时器（用户 2026-11-24 指定：新台先播 6 秒再起字幕）
+    var _resumeTimer = null;
+    var RESUME_DELAY_MS = 6000;
+
+    function scheduleResumeAfterSwitch() {
+        if (_resumeTimer) clearTimeout(_resumeTimer);
+        _resumeTimer = setTimeout(function () {
+            _resumeTimer = null;
+            var station = currentStation();
+            if (!station || st.on) return;
+            if (!localSupported()) return;
+            // 新台已起播才算数；没播起来就再等一轮
+            if (!isPlayingNow()) { scheduleResumeAfterSwitch(); return; }
+            toggleLocal();
+        }, RESUME_DELAY_MS);
+    }
     window._onBRLocalSubtitleState = function (d) {
         var s = (d && d.state) || '';
         if (!st.localMode) return;
@@ -645,8 +662,12 @@
                 st.shownSn = 0;
                 return;
             }
-            // 用户换台 = 字幕立即停止并清屏；新台由用户自己再点一次 CC 才加载
+            // 用户换台（用户 2026-11-24 指定）：
+            //   · 立即停止采集并清空字幕，避免旧台字幕串到新台；
+            //   · 记住曾开过字幕，新台起播 6 秒后自动重新拉起（无需再点 CC）。
+            var wasOn = st.on || st.localMode;
             stop(false);
+            if (wasOn) scheduleResumeAfterSwitch();
             return;
         }
         var sn = currentSn();
