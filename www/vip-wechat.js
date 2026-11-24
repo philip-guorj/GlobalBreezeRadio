@@ -87,6 +87,7 @@
                 + '-webkit-backdrop-filter:blur(30px) saturate(180%);';
 
             var h = document.createElement('div');
+            h.id = 'br-vip-wechat-title';
             h.textContent = '👑 ' + _t('vipWechatTitle', '开通 VIP 会员');
             h.style.cssText = 'font-size:18px;font-weight:700;color:#111;margin-bottom:6px;';
 
@@ -158,6 +159,21 @@
                 sub.innerHTML = _t('vipWechatSubPre', '微信扫码支付')
                     + ' <b style="color:#e4393c;font-size:20px;">¥' + amountText(selectedPlan) + '</b> / '
                     + durText(selectedPlan) + _t('vipWechatSubPost', '，开通后全端通用');
+                // 标题与提交按钮随套餐切换：选字幕时不能还写「开通 VIP」，
+                // 否则用户不知道自己在买什么（用户要求把逻辑讲明白）。
+                var isSub = selectedPlan.type === 'subtitle';
+                var titleEl = document.getElementById('br-vip-wechat-title');
+                if (titleEl) {
+                    titleEl.textContent = '👑 ' + (isSub
+                        ? _t('vipWechatTitleSubtitle', '开通字幕 SVIP')
+                        : _t('vipWechatTitle', '开通 VIP 会员'));
+                }
+                var submitEl = document.getElementById('br-vip-wechat-submit');
+                if (submitEl) {
+                    submitEl.textContent = isSub
+                        ? _t('vipWechatSubmitSubtitle', '上传付款截图，开通字幕 SVIP')
+                        : _t('vipWechatSubmit', '上传付款截图，开通 VIP');
+                }
                 // 字幕套餐额外说明：含同期 VIP 全部权益（用户 2026-11-24 要求讲明白）
                 if (selectedPlan.type === 'subtitle') {
                     sub.innerHTML += '<div style="margin-top:6px;font-size:12px;color:#0f6e56;'
@@ -229,6 +245,7 @@
             status.style.cssText = 'font-size:12px;color:#e4393c;min-height:16px;margin-bottom:6px;';
 
             var submit = document.createElement('button');
+            submit.id = 'br-vip-wechat-submit';
             submit.textContent = _t('vipWechatSubmit', '上传付款截图，开通 VIP');
             submit.style.cssText = 'width:100%;padding:12px 0;border:0;border-radius:10px;'
                 + 'background:var(--ios-blue,#007aff);color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
