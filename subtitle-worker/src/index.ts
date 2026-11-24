@@ -38,8 +38,8 @@ const MAX_AHEAD = 4;             // 最多领先客户端 4 个分片（v0.3 调
 const MAX_SEGMENTS_PER_TICK = 4; // 每次轮询最多转写 4 段（v0.3 调优：2→4，并行首字更快）
 const PLAYLIST_TTL_MS = 4000;    // 播放列表缓存
 const CAPTION_TTL_S = 3600;      // 字幕缓存（同一分片/窗口只转一次）
-const LIVE_WINDOW_S = 8;         // live 模式：墙钟窗口 8s（对齐 HLS 6.4s 分片量级）
-const LIVE_CAPTURE_S = 12;       // live 模式：实际抓取时长 12s（>8s，留 4s 余量避免尾部截断破坏帧）
+const LIVE_WINDOW_S = 5;         // live 模式：墙钟窗口 5s（原 8s：抓 12s+ASR 3s 远超窗口，字幕永远赶不上自己的窗口）
+const LIVE_CAPTURE_S = 6;        // live 模式：抓 6s（窗口 5s + 1s 余量；尾部半帧由 alignAudioFrames 丢掉）
 const ORIGIN_ALLOW = /(^|\.)breezeradio\.com\.cn$|^localhost$|^127\.0\.0\.1$/;
 
 export default {
@@ -180,14 +180,20 @@ async function handleLiveSubtitle(
   // 客户端「前方」窗口：edgeWin-1（上一窗口，可能已缓存）+ edgeWin（正在抓）
   // edgeWin-1：音频已在过去 0–8s 内被抓过（若有人先轮询过），查缓存直接返回；
   //   没缓存则不抓（实时流无回溯），不进 pending。
-  const prevWin = edgeWin - 1;
-  const prevCached = await liveCaptionCacheGet(prevWin, src, srcLang, dstLang);
-  if (prevCached && prevCached.text) hits.push(prevCached);
+  // 回看最近 LIVE_BACKLOG 个窗口：抓取 + ASR 加起来约 8~9s，比一个窗口长，
+  // 只查 edgeWin-1 会「写完就已经过窗口」，字幕永远发不出去（美国台字幕不出来的根因）。
+  const LIVE_BACKLOG = 4;
+  let curCached: Caption | null = null;
+  const seen = new Set<number>();
+  for (let w = edgeWin - (LIVE_BACKLOG - 1); w <= edgeWin; w++) {
+    const c = await liveCaptionCacheGet(w, src, srcLang, dstLang);
+    if (w === edgeWin) curCached = c;
+    if (c && c.text && !seen.has(c.sn)) { hits.push(c); seen.add(c.sn); }
+  }
 
   // edgeWin：当前窗口，没缓存就启动后台抓取（waitUntil，不阻塞本次请求）
-  const curCached = await liveCaptionCacheGet(edgeWin, src, srcLang, dstLang);
   if (curCached) {
-    if (curCached.text) hits.push(curCached);
+    // 已在上面收集
   } else {
     const lockKey = edgeWin + "|" + src + "|" + srcLang + ">" + dstLang;
     if (!LIVE_INFLIGHT.has(lockKey)) {
@@ -348,10 +354,10 @@ export function wrapAudioContainer(raw: Uint8Array): [Uint8Array, string, string
 
 /** 从实时流抓 LIVE_CAPTURE_S 秒音频（墙钟上限，不切半帧） */
 async function captureLiveStream(src: string): Promise<Uint8Array | null> {
-  const maxMs = LIVE_CAPTURE_S * 1000 + 1500;
+  const maxMs = LIVE_CAPTURE_S * 1000;
   const t0 = Date.now();
   const r = await fetch(src, {
-    signal: AbortSignal.timeout(maxMs + 3000),
+    signal: AbortSignal.timeout(maxMs + 5000),
     headers: { "user-agent": "BreezeRadio-Subtitle/0.3", "accept": "audio/*, application/octet-stream" },
   });
   if (!r.ok || !r.body) {
@@ -361,18 +367,21 @@ async function captureLiveStream(src: string): Promise<Uint8Array | null> {
   const reader = r.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  while (Date.now() - t0 < maxMs) {
+  const started = Date.now(); // 从「拿到响应头」开始计时：建连/TLS 不该算进抓取窗口
+  while (Date.now() - started < maxMs) {
     const { value, done } = await Promise.race([
       reader.read(),
       new Promise<ReadableStreamReadResult<Uint8Array>>((resolve) =>
-        setTimeout(() => resolve({ value: undefined, done: true }), Math.max(0, maxMs - (Date.now() - t0)) + 200)
+        setTimeout(() => resolve({ value: undefined, done: true }), Math.max(0, maxMs - (Date.now() - started)) + 200)
       ),
     ]);
     if (done) break;
     if (value) { chunks.push(value); total += value.length; }
   }
-  try { await reader.cancel(); } catch { /* ignore */ }
-  console.log("[live] captured bytes=" + total + " ms=" + (Date.now() - t0) + " url=" + src.slice(0, 60));
+  // 注意：不能 await cancel —— 它要等 socket 收尾，实测多花 3~4s，
+  // 正好把窗口余量吃光（这是「抓 12s 却耗时 13.7s」的另一半原因）
+  reader.cancel().catch(() => {});
+  console.log("[live] captured bytes=" + total + " ms=" + (Date.now() - started) + " total=" + (Date.now() - t0) + " url=" + src.slice(0, 60));
   if (total < 2000) return null;
   const bytes = new Uint8Array(total);
   let off = 0;
@@ -385,7 +394,7 @@ async function transcribeLiveWindow(env: any, seg: Seg, src: string, srcLang: st
 
   // 抓取重试：CF 边缘预缓冲随机，偶发读到 <2KB（流断/抖动）→ 3s 后重抓，最多 3 次
   let bytes: Uint8Array | null = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       bytes = await captureLiveStream(src);
     } catch (e: any) {
@@ -393,9 +402,9 @@ async function transcribeLiveWindow(env: any, seg: Seg, src: string, srcLang: st
       bytes = null;
     }
     if (bytes && bytes.length >= 2000) break;
-    if (attempt < 3) {
-      console.log("[live] capture too short (attempt " + attempt + "), retry in 3s");
-      await new Promise((res) => setTimeout(res, 3000));
+    if (attempt < 2) {
+      console.log("[live] capture too short (attempt " + attempt + "), retry in 1s");
+      await new Promise((res) => setTimeout(res, 1000));
     }
   }
   if (!bytes || bytes.length < 2000) {

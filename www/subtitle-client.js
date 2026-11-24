@@ -279,7 +279,7 @@
      *  对应窗口 = floor((现在 − lagMs) / LIVE_WINDOW_S)，与 Worker 抓「现在」的
      *  音频编号一致。 */
     function liveSn() {
-        var WIN = 8; // 与 Worker LIVE_WINDOW_S 一致
+        var WIN = (st.avgDur && st.avgDur > 0) ? st.avgDur : 5; // 跟 Worker 返回的窗口长度（原硬编码 8）
         var a = audioEl();
         var lagMs = 1000; // 流传输延迟保底
         if (a && a.buffered && a.buffered.length) {
