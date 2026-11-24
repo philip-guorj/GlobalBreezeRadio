@@ -624,6 +624,18 @@
         return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     }
 
+    function isVip() {
+        try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
+        catch (e) { return false; }
+    }
+    function loadTrial() {
+        try { st.trialUsed = Number(localStorage.getItem(TRIAL_KEY) || 0) || 0; } catch (e) { st.trialUsed = 0; }
+    }
+    function saveTrial() {
+        try { localStorage.setItem(TRIAL_KEY, String(Math.round(st.trialUsed))); } catch (e) { /* ignore */ }
+    }
+    function trialLeft() { return Math.max(0, TRIAL_LIMIT_SEC - st.trialUsed); }
+
     function loadQuota() {
         try {
             var o = JSON.parse(localStorage.getItem(QUOTA_KEY) || 'null');

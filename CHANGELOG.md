@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1705 | 7.5.2 | 2026-11-24 | patch | 修 7.5.1 回归：字幕按钮消失（用户报「沙箱APP更新后，字幕按钮不见了」）。7.5.1 删白名单时按函数区间剪切，把紧随其后的 `isVip` / `loadTrial` / `saveTrial` / `trialLeft` 一起删了，boot() 调 `loadTrial()` 抛 ReferenceError → 整个 IIFE 中断 → `window.BRSubtitle` 未定义 → CC 按钮不出现。恢复这四个函数，复核函数清单：净变化仅剩 `inWhitelist`/`loadWhitelist` 两处（白名单移除本身）。沙箱用 Playwright 实测：`BRSubtitle` 已定义、无 pageerror |
 | 1704 | 7.5.1 | 2026-11-24 | patch | **字幕去掉直连流白名单门槛**（用户指令：「可以去掉白名单限制么？」）：此前非 HLS 台（MP3/AAC 直连流）要走服务端白名单（收藏 ∪ 30 天 TOP200 ∪ 新闻访谈 TOP200，305 台）才启用字幕，NPR 24h / NBC News Radio / Fox News Radio 这类不在名单里的台表现为「没有字幕」。成本已有三层兜底（SVIP 订阅/15 分钟试用 + 每日 60 分钟 + Worker 端 1h/设备 KV 额度），白名单属冗余限制，故整块移除：删 `inWhitelist`/`loadWhitelist`/`wlIds`/`WL_KEY` 与三处拦截（start 的 live 分支、换台判断、supportedStation），顺带消掉「白名单 localStorage 缓存 24h 导致新台要等一天」的坑。服务端 /api/v2/subtitle/stations 保留（不再被客户端使用）。沙箱实测：NPR(32220)/NBC(303981)/Fox News Radio(32203) 直连流播放中均出现 CC 入口并可出字。生产未发放 |
 | 1703 | 7.5.0 | 2026-11-24 | minor | 字幕 v0.3：Worker live 模式（MP3/AAC 按墙钟窗口）+ HLS 低延迟同步（liveSyncDurationCount 1）+ 白名单扩到新闻/访谈 TOP200 |
 | 1702 | 7.4.49 | 2026-11-24 | patch | VIP 试用结束时稳定弹出 SVIP 购买窗（toast 异常不再阻断） |
