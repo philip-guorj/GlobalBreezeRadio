@@ -339,9 +339,16 @@
 
     function hideOverlay() {
         var tEl = document.getElementById('plSubTrans');
-        if (tEl) { tEl.textContent = ''; var oEl = document.getElementById('plSubOrig'); if (oEl) oEl.textContent = ''; return; }
+        if (tEl) { tEl.textContent = ''; var oEl = document.getElementById('plSubOrig'); if (oEl) oEl.textContent = ''; }
+        // 兜底浮层也要清空文本：只去掉 visible 类的话，下次显示会先闪上一句旧字幕
         var o = document.getElementById('brSubOverlay');
-        if (o) o.classList.remove('br-sub-visible');
+        if (o) {
+            o.classList.remove('br-sub-visible');
+            var tt = o.querySelector('.br-sub-trans');
+            var oo = o.querySelector('.br-sub-orig');
+            if (tt) tt.textContent = '';
+            if (oo) oo.textContent = '';
+        }
     }
 
     function setBtnState(on) {
@@ -510,13 +517,10 @@
         if (!st.on) return;
         var snap = currentStation();
         if (!snap || snap.id !== st.stationId) {
-            // 换台：新台不支持就自动关，支持就重启一轮
-            var nu = snap ? streamUrl(snap) : '';
-            var isHlsNu = /\.m3u8/i.test(nu);
-            if (!snap) { stop(false); return; }
-            st.stationId = snap.id; st.url = nu; st.pending = []; st.shownSn = 0;
-            st.mode = isHlsNu ? 'hls' : 'live';
-            if (isHlsNu && !hlsRef() && !nativePlayer()) { stop(false); return; }
+            // 换台 = 字幕立即停止并清屏；新台由用户自己再点一次 CC 才加载
+            // （2026-11-24 用户要求：不再自动跟台重启，避免换台后先出上一台的字）
+            stop(false);
+            return;
         }
         var sn = currentSn();
         if (!sn && st.probed) return;   // 已知 latest 却仍算不出 sn，等下一次
@@ -526,10 +530,11 @@
               + '&src=' + encodeURIComponent(lp.src) + '&dst=' + encodeURIComponent(lp.dst)
               + (st.mode === 'live' ? '&mode=live' : '')
               + (deviceId() ? '&dev=' + encodeURIComponent(deviceId()) : '');
+        var reqUrl = st.url;
         fetch(q, { credentials: 'omit' })
             .then(function (r) { return r.json(); })
             .then(function (j) {
-                if (!st.on) return;
+                if (!st.on || reqUrl !== st.url) return;
                 if (!j || !j.supported) {
                     if (j && j.reason === 'daily_quota') {
                         stop(false);
