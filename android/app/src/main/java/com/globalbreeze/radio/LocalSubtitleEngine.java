@@ -530,15 +530,19 @@ public class LocalSubtitleEngine {
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
-        // 显示时刻 = 该段音频"真正出声"的时刻 = 段起点 + 音频延后量。
-        //   DELAY_MS = 0（音频不停顿）→ 该时刻已过去，字幕算完立刻显示；
-        //   DELAY_MS > 0（音频压后）→ 等到声音播到那一刻再显示，实现真同步。
-        // 括号里的"落后"= 字幕相对于音频播放进度的滞后，用户要求控制在 6 秒以内。
+        // 显示时刻 = 该段音频"真正出声"的时刻 = 段起点 + 音频延后量(DELAY_MS)。
+        //   · 算完时刻已晚于出声时刻（分段 3s + 推理 0.5s > DELAY_MS）→ 算完立刻显示；
+        //   · 算完更早 → 等到声音播到那一刻再显示（不提前泄露未播内容）。
+        //
+        // 日志里的"落后音频" = 字幕相对**当前播放进度**的真实滞后
+        //   = now - segTapStart - DELAY_MS
+        // 调大 DELAY_MS 会让这个值变小（字幕显得更早），代价是启动静音变长。
         final long now = System.currentTimeMillis();
+        final long audioDelay = DelayAudioProcessor.DELAY_MS;
         final long displayAt = segTapStart > 0
-                ? Math.max(now, segTapStart + DelayAudioProcessor.DELAY_MS)
+                ? Math.max(now, segTapStart + audioDelay)
                 : now;
-        final long lag = segTapStart > 0 ? (now - segTapStart) : 0;
+        final long lag = segTapStart > 0 ? Math.max(0, now - segTapStart - audioDelay) : 0;
 
         if (!interim.isEmpty()) {
             final String it = interim;

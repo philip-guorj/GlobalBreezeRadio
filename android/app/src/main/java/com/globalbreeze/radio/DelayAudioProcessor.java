@@ -27,19 +27,22 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
 
     private static final String TAG = "DelayAudioProcessor";
 
-    /** 起播延迟：须 ≥ 分段(4s) + 推理/翻译(~1.5s)，取 6 秒。 */
     /**
-     * 音频延后时长（毫秒）。
+     * 音频延后时长（毫秒）—— 用来"缩短字幕相对声音的滞后"。
      *
-     * **0 = 不延后**（用户 2026-11-24 指定）：点字幕后音频立刻出声，没有任何停顿/静音；
-     * 代价是字幕必然落后声音"一段音频 + 推理"≈2.5 秒 —— 这是
-     * "必须先听到才能识别"的物理下限，无法绕过。
+     * 【原理】字幕是"先听到才能识别"，天然滞后：滞后 = 分段 + 推理 ≈ 3.5 秒。
+     * 把音频压后 D 毫秒后，字幕相对声音的滞后就变成 (3.5 - D) 秒。
+     * 代价是点开字幕时会有 D 毫秒静音（之后完全不受影响）。
      *
-     * 想让字幕与声音**真正同步**（分毫不差）时把这里改成 3000：
-     * 音频会被压后 3 秒（启动时会有 3 秒静音），字幕就正好赶上声音。
-     * 3 秒是实测够用的最小值（分段 1.5s + 推理 0.4s + 翻译 0.6s）。
+     * 【当前取值】2000 —— 用户 2026-11-24 要求"字幕再提前 2 秒"：
+     * 滞后从 3.5 秒降到约 1.5 秒，启动静音 2 秒。
+     *
+     * 【调参参考（分段 3 秒 + 推理 ~0.5 秒）】
+     *   0    → 滞后 3.5s，零启动静音（最自然，但字幕偏慢）
+     *   2000 → 滞后 1.5s，静音 2s  ← 当前
+     *   3500 → 滞后 0（完全同步），静音 3.5s
      */
-    public static final int DELAY_MS = 0;
+    public static final int DELAY_MS = 2000;
 
     private static final DelayAudioProcessor INSTANCE = new DelayAudioProcessor();
     public static DelayAudioProcessor getInstance() { return INSTANCE; }
