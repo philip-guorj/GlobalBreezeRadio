@@ -1130,10 +1130,9 @@ public class RadioService extends Service {
             // 存在时 Media3 会自动禁用 offload（offload 与 audio processor 不兼容），
             // 这正是 tap 能拿到 PCM 的前提；GainAudioProcessor 一直生效也印证了这点。
             final LocalSubtitleProcessor localSubtitleProcessor = LocalSubtitleProcessor.getInstance();
-            // 2026-11-24：字幕同步 —— DelayAudioProcessor 把音频压后 6 秒，
-            // 字幕 tap 挂在它之前，识别算完时对应声音刚好播到，实现音字同步出现。
-            // 预热期输出等长静音（不是空数据），避免播放器饥饿重缓冲（"刹车"根因）。
-            final DelayAudioProcessor delayAudioProcessor = DelayAudioProcessor.getInstance();
+            // 2026-11-24（用户指定）：不做任何音频延时 —— 点字幕后音频继续正常播放，
+            // 字幕算好后按自己的时间戳切进来（比声音晚约 3~4 秒，这是"必须先听到
+            // 才能识别"的物理下限）。延时缓冲会拖慢音频，已移除。
             DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this) {
                 @Override
                 @Nullable
@@ -1144,7 +1143,7 @@ public class RadioService extends Service {
                         boolean enableOffload) {
                     return new DefaultAudioSink.Builder(context)
                             .setAudioProcessors(new AudioProcessor[]{
-                                    gainAudioProcessor, localSubtitleProcessor, delayAudioProcessor})
+                                    gainAudioProcessor, localSubtitleProcessor})
                             .setEnableFloatOutput(enableFloatOutput)
                             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                             .setOffloadMode(DefaultAudioSink.OFFLOAD_MODE_DISABLED)

@@ -270,12 +270,10 @@ public class LocalSubtitleEngine {
         droppedPcmChunks = 0;
         lastFinalFromMs = -1;
         fallbackNotified = false;
-        // 【顺序关键】先开音频延时（新台先静音 6 秒攒缓冲），再开 tap。
-        // tap 位于延时之前 → 拿到的音频比耳朵听到的早 6 秒，字幕才能与声音同时出现。
-        DelayAudioProcessor.getInstance().setEnabled(true);
-        // 新会话代际：让上一次会话残留的待显示字幕全部作废
+        // 新会话代际：让上一次会话残留的待显示字幕全部作废（换台防串台）
         sessionGen.incrementAndGet();
-        // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
+        // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）。
+        // 不做任何音频延时：点字幕后声音继续正常播放，字幕算好即显示。
         LocalSubtitleProcessor.getInstance().setEnabled(true);
         callback.onState("active", "");
         asrExecutor.execute(new Runnable() {
@@ -479,13 +477,11 @@ public class LocalSubtitleEngine {
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
-        // 音频被 DelayAudioProcessor 压后 6 秒，该段音频真正出声的时刻 = 段起点 + 6s。
-        // 字幕就按这个时刻显示，与声音同步出现。
+        // 不延时音频 → 字幕算完立即显示（比声音晚约 3~4 秒，物理下限）。
+        // 段起点 segTapStart 只用于日志/顺序校验，不再参与显示定时。
         final long now = System.currentTimeMillis();
-        final long displayAt = segTapStart > 0
-                ? segTapStart + DelayAudioProcessor.DELAY_MS
-                : now;
-        final long lag = Math.max(0, displayAt - now);
+        final long displayAt = now;
+        final long lag = segTapStart > 0 ? (now - segTapStart) : 0;
 
         if (!interim.isEmpty()) {
             final String it = interim;
@@ -496,7 +492,7 @@ public class LocalSubtitleEngine {
         boolean got = false;
         if (!text.isEmpty()) {
             got = true;
-            Log.i(TAG, "ASR final: " + text + "（距出声 " + lag + " ms）");
+            Log.i(TAG, "ASR final: " + text + "（落后音频 " + lag + " ms）");
             final String ft = text;
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;
@@ -629,7 +625,6 @@ public class LocalSubtitleEngine {
         if (!active.getAndSet(false)) {
             // 即使未 active，也确保 tap 与延时关掉，避免残留音频串入下次会话
             LocalSubtitleProcessor.getInstance().setEnabled(false);
-            DelayAudioProcessor.getInstance().setEnabled(false);
             return;
         }
         LocalSubtitleProcessor.getInstance().setEnabled(false);

@@ -11,8 +11,6 @@
 # GainAudioProcessor（自定义 AudioProcessor，ExoPlayer 音频线程直接调用）
 -keep class com.globalbreeze.radio.GainAudioProcessor { *; }
 
-# DelayAudioProcessor（字幕同步用的音频起播延迟，ExoPlayer 音频线程直接调用）
--keep class com.globalbreeze.radio.DelayAudioProcessor { *; }
 
 
 # LocalSubtitleProcessor（字幕 PCM tap，同上）
