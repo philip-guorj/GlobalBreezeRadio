@@ -63,8 +63,12 @@ public class LocalSubtitleEngine {
     private static final int SEGMENT_SAMPLES = SAMPLE_RATE * 3;
     /** 队列积压上限（块数，每块 200ms）：超过就丢最旧的，避免字幕延迟累积。 */
     private static final int BACKLOG_LIMIT = 8;
-    /** 一屏最多显示的原文/译文长度（约 2 行），超出保留尾部；CSS 再按 2 行截断兜底。 */
-    private static final int MAX_ORIG_CHARS = 160;
+    /**
+     * 字幕长度安全上限（不是显示行数限制）。
+     * 正常一条 = 一个自然停顿处的完整句子；此上限只用于拦截 Whisper 偶发的
+     * 病态长输出（整段抄本），避免一次性刷满屏幕。
+     */
+    private static final int MAX_ORIG_CHARS = 400;
     private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
     private static final int TRANSLATE_CONNECT_TIMEOUT_MS = 6000;
     private static final int TRANSLATE_READ_TIMEOUT_MS = 12000;
@@ -272,8 +276,10 @@ public class LocalSubtitleEngine {
         fallbackNotified = false;
         // 新会话代际：让上一次会话残留的待显示字幕全部作废（换台防串台）
         sessionGen.incrementAndGet();
-        // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）。
-        // 不做任何音频延时：点字幕后声音继续正常播放，字幕算好即显示。
+        // 【顺序关键】先开音频延时（攒 6 秒缓冲），再开 tap。
+        // tap 在延时之前 → 拿到的音频比耳朵听到的早 6 秒，字幕才能与声音同步出现。
+        DelayAudioProcessor.getInstance().setEnabled(true);
+        // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
         LocalSubtitleProcessor.getInstance().setEnabled(true);
         callback.onState("active", "");
         asrExecutor.execute(new Runnable() {
@@ -477,11 +483,12 @@ public class LocalSubtitleEngine {
         text = lastSentence(text, MAX_ORIG_CHARS);
         interim = lastSentence(interim, MAX_ORIG_CHARS);
 
-        // 不延时音频 → 字幕算完立即显示（比声音晚约 3~4 秒，物理下限）。
-        // 段起点 segTapStart 只用于日志/顺序校验，不再参与显示定时。
+        // 音频被延后 6 秒 → 该段音频真正出声的时刻 = 段起点 + 6s，字幕按这一刻显示。
         final long now = System.currentTimeMillis();
-        final long displayAt = now;
-        final long lag = segTapStart > 0 ? (now - segTapStart) : 0;
+        final long displayAt = segTapStart > 0
+                ? segTapStart + DelayAudioProcessor.DELAY_MS
+                : now;
+        final long lag = Math.max(0, displayAt - now);
 
         if (!interim.isEmpty()) {
             final String it = interim;
@@ -492,7 +499,7 @@ public class LocalSubtitleEngine {
         boolean got = false;
         if (!text.isEmpty()) {
             got = true;
-            Log.i(TAG, "ASR final: " + text + "（落后音频 " + lag + " ms）");
+            Log.i(TAG, "ASR final: " + text + "（距出声 " + lag + " ms）");
             final String ft = text;
             if (!text.equals(lastTranslatedSource)) {
                 lastTranslatedSource = text;
@@ -531,18 +538,38 @@ public class LocalSubtitleEngine {
     }
 
     /**
-     * 限制单条字幕长度：超长从尾部保留（最新内容优先），CSS 再按 2 行截断兜底。
-     * 2 行能放下约 160 字符，因此不再硬切成单句——保留语义完整更易读。
+     * 取"停顿处的完整句子"（用户指定：不按固定行数硬切）。
+     *
+     * 规则：
+     *   1. 文本已以句末标点结尾 → 就是一个完整句子，原样返回；
+     *   2. 含多个句子 → 只保留最后一个完整句子（字幕一屏说一句，跟随停顿推进）；
+     *   3. 没有句末标点（Whisper 在气口处切出来的片段）→ 原样返回，
+     *      它本身就是口语的一个自然停顿单元；
+     *   4. 超过 MAX_ORIG_CHARS 的病态长文本才从尾部截断（安全网）。
      */
     private static String lastSentence(String s, int maxChars) {
         if (s == null) return "";
-        String t = s.trim();
-        if (t.length() <= maxChars) return t;
-        // 超长：从尾部保留 maxChars，尽量在句界处截断
-        String tail = t.substring(t.length() - maxChars).trim();
-        int cut = tail.indexOf(' ');
-        if (cut > 0 && cut < tail.length() / 3) tail = tail.substring(cut + 1).trim();
-        return tail;
+        String t = s.trim().replaceAll("\\s+", " ");
+        if (t.isEmpty()) return t;
+
+        // 最后一个句末标点的位置（排除结尾处：结尾标点说明这句本身是完整的）
+        int lastEnd = -1;
+        for (int i = 0; i < t.length() - 1; i++) {
+            char c = t.charAt(i);
+            if (c == '.' || c == '!' || c == '?' || c == '。' || c == '！'
+                    || c == '？' || c == '…' || c == ';' || c == '；') {
+                lastEnd = i;
+            }
+        }
+        if (lastEnd >= 0) {
+            String tail = t.substring(lastEnd + 1).trim();
+            // 尾段太短（如 "Mr." 之类缩写残留）或为空则忽略这个边界
+            if (tail.length() >= 2) t = tail;
+        }
+        if (t.length() > maxChars) {
+            t = t.substring(t.length() - maxChars).trim();
+        }
+        return t;
     }
 
     // ==================== 云端翻译 + 端侧降级 ====================
@@ -625,6 +652,7 @@ public class LocalSubtitleEngine {
         if (!active.getAndSet(false)) {
             // 即使未 active，也确保 tap 与延时关掉，避免残留音频串入下次会话
             LocalSubtitleProcessor.getInstance().setEnabled(false);
+            DelayAudioProcessor.getInstance().setEnabled(false);
             return;
         }
         LocalSubtitleProcessor.getInstance().setEnabled(false);
