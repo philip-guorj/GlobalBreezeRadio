@@ -163,6 +163,17 @@ public class GainAudioProcessor extends BaseAudioProcessor {
 
     @Override
     public void queueInput(ByteBuffer inputBuffer) {
+        // 【2026-11-24 播放崩溃修复】Media3 BaseAudioProcessor 的所有实例初始共享静态
+        // EMPTY_BUFFER。零长度输入时 replaceOutputBuffer(0) 因 capacity(0) < 0 为假，
+        // 直接 clear() 后返回的仍是 EMPTY_BUFFER；若 input 也是它（pipeline 第二级在
+        // flush/首帧边界会收到 EMPTY_BUFFER），下面快路径的 outputBuffer.put(inputBuffer)
+        // 就是 EMPTY_BUFFER.put(EMPTY_BUFFER)，抛 "The source buffer is this buffer" →
+        // ExoPlayer 每次起播必崩、所有容灾 URL 全挂。真机 logcat 已证实。
+        // 零长度输入没有任何数据要处理，直接返回即可。
+        if (!inputBuffer.hasRemaining()) {
+            return;
+        }
+
         // 渲染线程热路径：全部走 volatile 读，不进锁（锁只留给 JS 桥线程的多字段切换）
         float currentGain = linearGain;
         boolean agcActive = agcEnabled && !hasFixedGain;
