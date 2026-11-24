@@ -247,26 +247,77 @@ async function liveCaptionCachePut(win: number, src: string, cap: Caption, srcLa
 }
 
 /** 从实时流读 LIVE_WINDOW_S 秒音频，转写 + 翻译 */
-/** 按帧同步字对齐裸音频，丢弃首尾碎片（CF 边缘 chunk 边界可能切在半个 MP3/ADTS 帧中间，
- *  导致 Groq/whisper 解码失败「could not process file」。只保留「从第一个同步字起、
- *  到最后一个同步字止」的完整帧序列）。对 MP3（FF Ex）/ ADTS（FF Fx &F0==F0）通用。 */
-function alignAudioFrames(raw: Uint8Array): Uint8Array {
-  if (raw.length < 32) return raw;
-  // 找所有帧同步位置（FF Ex 或 FF Fx &F0==F0）
-  const syncs: number[] = [];
-  for (let i = 0; i + 1 < raw.length && syncs.length < 200000; i++) {
-    if (raw[i] === 0xff && ((raw[i + 1] & 0xe0) === 0xe0 || (raw[i + 1] & 0xf0) === 0xf0)) {
-      syncs.push(i);
-      i++; // 跳 2 字节
+/** 解析 ADTS 帧头，返回帧长（含头）；不是有效帧头返回 0 */
+function adtsFrameLenOf(b: Uint8Array, off: number): number {
+  if (off + 7 > b.length) return 0;
+  if (b[off] !== 0xff || (b[off + 1] & 0xf6) !== 0xf0) return 0;
+  const hdr = b[off + 1] & 0x01 ? 7 : 9;
+  const len = ((b[off + 3] & 0x03) << 11) | (b[off + 4] << 3) | ((b[off + 5] & 0xe0) >> 5);
+  return len >= hdr ? len : 0;
+}
+
+// MPEG 音频码率表（kbps），按 [Layer I, II, III] × 版本
+const MPEG_BR_V1: number[][] = [
+  [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+  [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+  [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+];
+const MPEG_BR_V2: number[][] = [
+  [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+  [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+  [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+];
+
+/** 解析 MPEG 音频（MP3/MP2）帧头，返回帧长；不是有效帧头返回 0 */
+function mpegFrameLenOf(b: Uint8Array, off: number): number {
+  if (off + 4 > b.length) return 0;
+  if (b[off] !== 0xff || (b[off + 1] & 0xe0) !== 0xe0) return 0;
+  const ver = (b[off + 1] >> 3) & 0x03; // 3=MPEG1, 2=MPEG2, 0=MPEG2.5, 1=保留
+  const layerBits = (b[off + 1] >> 1) & 0x03; // 3=I, 2=II, 1=III, 0=保留
+  if (ver === 1 || layerBits === 0) return 0;
+  const layer = 4 - layerBits;
+  const brIdx = (b[off + 2] >> 4) & 0x0f;
+  const srIdx = (b[off + 2] >> 2) & 0x03;
+  if (brIdx === 0 || brIdx === 15 || srIdx === 3) return 0;
+  const mpeg1 = ver === 3;
+  const sr = (mpeg1 ? [44100, 48000, 32000] : [22050, 24000, 16000])[srIdx] / (ver === 0 ? 2 : 1);
+  const kbps = (mpeg1 ? MPEG_BR_V1 : MPEG_BR_V2)[layer - 1][brIdx - 1];
+  const pad = (b[off + 2] >> 1) & 0x01;
+  const len =
+    layer === 1
+      ? Math.floor((12 * kbps * 1000) / sr + pad) * 4
+      : (layer === 3 && !mpeg1 ? Math.floor((72 * kbps * 1000) / sr) : Math.floor((144 * kbps * 1000) / sr)) + pad;
+  return len > 4 ? len : 0;
+}
+
+/** 把裸流对齐到完整帧（丢掉开头半帧和结尾半帧）。
+ *  必须真解析帧头：payload 里随时会出现 0xFF 0xEx/Fx 的假同步字，
+ *  只按「FF Ex」猜边界会把起点切到帧中间（实测 iHeart 流约 1/3 的窗口会切错，
+ *  切完后首字节碰巧像 MP3 头 → 被当 MP3 直传 Groq → 400 unsupported_audio_format）。
+ *  判定方式：从这个位置起连续 3 帧帧长都自洽才算真起点。 */
+export function alignAudioFrames(raw: Uint8Array): Uint8Array {
+  if (raw.length < 64) return raw;
+  const limit = Math.min(raw.length - 16, 8192);
+  for (let start = 0; start < limit; start++) {
+    if (raw[start] !== 0xff) continue;
+    for (const parse of [adtsFrameLenOf, mpegFrameLenOf]) {
+      const f0 = parse(raw, start);
+      const f1 = f0 ? parse(raw, start + f0) : 0;
+      const f2 = f1 ? parse(raw, start + f0 + f1) : 0;
+      if (!f0 || !f1 || !f2) continue;
+      let off = start;
+      let last = start;
+      while (true) {
+        const n = parse(raw, off);
+        if (!n || off + n > raw.length) break;
+        off += n;
+        last = off;
+      }
+      if (last - start >= 1024) return raw.subarray(start, last);
+      break;
     }
   }
-  if (syncs.length < 4) return raw; // 同步字太少，非标准裸流，原样
-  // 从第 2 个同步字起（跳过开头碎片），到倒数第 2 个前（丢弃末尾半帧）。
-  // 不砍太多就原样的逻辑：哪怕砍剩一半，完整帧也比带碎片强（Groq 对碎片解失败）。
-  const start = syncs[1];
-  const end = syncs[syncs.length - 2];
-  if (end - start < 1024) return raw; // 砍到不足 1KB 就没意义，原样
-  return raw.subarray(start, end);
+  return raw; // 认不出帧结构 → 原样（下游还有一次兜底）
 }
 
 /** 裸流 → 标准容器封装（whisper 识别率修正）：
