@@ -28,10 +28,12 @@
 
 ## 部署与构建批准规则（用户 2026-11-01 指定，优先于下文其他表述）
 
-- **可直接执行（无需批准）**：仅 `scripts/deploy_sandbox.py` 沙箱网站部署（含内置 API 同步与 `br-api-dev` 重启）。
+- **可直接执行（无需批准）**：
+  - `scripts/deploy_sandbox.py` 沙箱网站部署（含内置 API 同步与 `br-api-dev` 重启）；
+  - **沙箱 APP 构建** `scripts/build_sandbox_apk.py`（2026-11-24 用户指定：改完代码直接构建沙箱验证，不要再问）。
 - **必须先取得用户明确批准**：
   - 其它一切部署/发放：`deploy_www.py` / `deploy_all.py` / `hot_update_only.py` / `publish_apk.py`、生产 `app-version.json` / 热更包 / APK 上传、nginx / crontab / 数据库结构变更、生产服务重启；
-  - 任何 APP 构建：生产 `build_apk.py` / AAB、沙箱 `build_sandbox_apk.py`、iOS `build_ipa.sh`（含 `--upload` 推 ASC）。
+  - **生产** APP 构建：`build_apk.py` / AAB、iOS `build_ipa.sh`（含 `--upload` 推 ASC）。沙箱构建已放行，见上。
   - **ASC 上传逐次单独批准（2026-11-01 用户指定）**：`build_ipa.sh --upload` / altool 推 ASC / 提审，
     每次都要用户明确说"传 ASC / 上 TestFlight"；「发放」「苹果真机」等指令**不**自动包含 ASC 上传——
     只构建本地 IPA 是可批的，上传必须另问。
