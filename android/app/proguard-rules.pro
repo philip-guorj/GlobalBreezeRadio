@@ -11,6 +11,12 @@
 # GainAudioProcessor（自定义 AudioProcessor，ExoPlayer 音频线程直接调用）
 -keep class com.globalbreeze.radio.GainAudioProcessor { *; }
 
+# DelayAudioProcessor（字幕对齐用的音频延时缓冲，同上）
+-keep class com.globalbreeze.radio.DelayAudioProcessor { *; }
+
+# LocalSubtitleProcessor（字幕 PCM tap，同上）
+-keep class com.globalbreeze.radio.LocalSubtitleProcessor { *; }
+
 # ExitConfirmActivity（通知栏退出按钮的对话框 Activity）
 -keep class com.globalbreeze.radio.ExitConfirmActivity { *; }
 

@@ -413,6 +413,9 @@
         } else if (s === 'unsupported' || s === 'error') {
             toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
             stopLocal(false);
+        } else if (s === 'active') {
+            // 音频被压后 6 秒以对齐字幕，此刻正在攒缓冲，提示一次避免误以为卡住
+            showOverlay('', t('subtitleLocalAligning', '字幕对齐中…'));
         } else if (s === 'downloading') {
             var pct = (d && d.detail) ? (' ' + d.detail + '%') : '';
             showOverlay('', t('subtitleLocalDownloading', '端侧字幕模型下载中…') + pct);
