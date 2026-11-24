@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1752 | 7.14.0 | 2026-11-24 | minor | 极简播放页不在前端时字幕暂停（用户指定）：新增 minimalPageInFront() 判定（document.hidden + PureListen.isOpen + 分栏 br-main-split + computed opacity，因为 .pl-view 用 opacity 显隐、rect 始终有面积），800ms 巡检；离开前端即停采集与云端轮询（省电省流量省翻译费），回到前端按原模式自动恢复（原端侧/云端、原试用态），用户主动关字幕则不自动恢复 |
 | 1751 | 7.13.3 | 2026-11-24 | patch | 扫码页文案随套餐联动：选中字幕 SVIP 时，标题改「开通字幕 SVIP」、提交按钮改「上传付款截图，开通字幕 SVIP」（原先固定写「开通 VIP」，用户看不出在买什么）；权益说明条仍用绿色高亮提示「含 VIP 全部权益」 |
 | 1750 | 7.13.2 | 2026-11-24 | patch | 修复 i18n 键位交错：字幕套餐三组文案（vipWechatPlanSubtitle / vipWechatSubtitleIncludesVip / vipSubtitleActivated）被误插到中文字典，导致中文界面显示英文「Subtitle SVIP」；已移到英文块，并校验全部新增键在中英各出现 1 次 |
 | 1749 | 7.13.1 | 2026-11-24 | patch | 修正 SVIP→VIP 的时长口径（用户明确：VIP ¥28/年、SVIP ¥10/月，买 1 个月 SVIP 则 VIP 延期 1 个月）：原实现把 VIP 到期日**对齐**字幕到期日，会让「年费 VIP 还剩半年」的用户买 SVIP 后 VIP 反而缩短（严重事故）；改为在 max(现在, 现有VIP到期) 基础上**累加 30 天**。三场景实测：无VIP→+30天 ✅；已有VIP到2027-06-01→2027-07-01 ✅；永久会员→跳过 ✅ |

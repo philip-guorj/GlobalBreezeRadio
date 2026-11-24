@@ -427,6 +427,7 @@
         stopTimers();
         st.lastTickAt = Date.now();
         st.tickTimer = setInterval(tick, TICK_MS);
+        startVisWatch();
         // 刻意不显示任何占位文字：字幕行只留给真实字幕（用户明确要求不要占位）。
         // 模型下载有 downloading 状态自带进度提示，首次加载的几秒保持空白即可。
         hideOverlay();
@@ -436,9 +437,89 @@
         }
     }
 
+    // ===== 极简播放页不在前端 → 字幕暂停（用户 2026-11-24 指定）=====
+    /**
+     * 极简播放页是否真的"在前端"（用户能看见）。
+     *
+     * 为什么不能只用 PureListen.isOpen()：
+     *   · 内嵌分栏态（右栏）下 close() 会提前 return，state.open 一直是 true，
+     *     但用户点了右栏 × 收起后页面其实已不可见；
+     *   · 页面用 opacity 过渡显隐（.pl-view 未激活时 opacity:0，仍在布局里），
+     *     所以 getBoundingClientRect 始终有面积，只能靠 computed opacity 判断。
+     * 另外 App 切到后台（document.hidden）也算"不在前端"。
+     */
+    function minimalPageInFront() {
+        try {
+            if (document.hidden) return false;
+            if (document.visibilityState && document.visibilityState !== 'visible') return false;
+            var root = document.getElementById('pureListenView');
+            if (!root) return false;
+            // 分栏内嵌：必须有 br-main-split 才算真的显示在右栏
+            var embed = root.classList.contains('pl-embed')
+                && document.documentElement.classList.contains('br-main-split');
+            var PL = window.PureListen;
+            var open = !!(PL && typeof PL.isOpen === 'function' && PL.isOpen());
+            if (!open && !embed) return false;
+            var op = parseFloat(getComputedStyle(root).opacity);
+            if (!isNaN(op) && op <= 0.02) return false;   // 透明 = 不可见（含关闭动画结束）
+            return true;
+        } catch (e) {
+            // 判断异常时按"可见"处理，绝不因此误停用户的字幕
+            return true;
+        }
+    }
+
+    var VIS_CHECK_MS = 800;
+    var _visTimer = null;
+    var _pausedByHidden = null;    // 非空 = 本轮是被可见性守卫暂停的（记住原模式以便恢复）
+    var _pausingByWatcher = false; // 区分"守卫暂停"与"用户主动关闭"
+
+    function startVisWatch() {
+        if (_visTimer) return;
+        _visTimer = setInterval(checkVisibility, VIS_CHECK_MS);
+    }
+    function stopVisWatch() {
+        if (_visTimer) { clearInterval(_visTimer); _visTimer = null; }
+    }
+
+    function checkVisibility() {
+        var front = minimalPageInFront();
+        if (!front && st.on) {
+            // 离开前记得原模式，回来时按原样恢复
+            _pausedByHidden = { local: st.localMode, trial: st.trialMode };
+            st.trialMode = false;               // 避免恢复时被当成新试用
+            _pausingByWatcher = true;
+            try {
+                if (st.localMode) stopLocal(false); else stop(false);
+            } finally {
+                _pausingByWatcher = false;
+            }
+            return;
+        }
+        if (front && !st.on && _pausedByHidden) {
+            var m = _pausedByHidden;
+            _pausedByHidden = null;
+            // 恢复前重判权益/试用：离开期间可能已到期
+            if (m.local) {
+                if (localSupportsStation(currentStation())) {
+                    if (m.trial) {
+                        if (trialLeft()) { st.trialMode = true; toggleLocal(); }
+                    } else if (isEntitled() === true) {
+                        toggleLocal();
+                    }
+                }
+            } else if (isEntitled() === true) {
+                start();
+            }
+        }
+    }
+
     function stopLocal(notify) {
         if (_resumeTimer) { clearTimeout(_resumeTimer); _resumeTimer = null; }
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
+        stopVisWatch();
+        // 用户主动关闭 → 不要在他回来时自动恢复
+        if (!_pausingByWatcher) _pausedByHidden = null;
         st.on = false;
         st.localMode = false;
         st.localTrans = '';
@@ -705,6 +786,7 @@
         st.lastTickAt = Date.now();
         st.pollTimer = setInterval(poll, POLL_MS);
         st.tickTimer = setInterval(tick, TICK_MS);
+        startVisWatch();
         poll();
     }
 
@@ -773,6 +855,8 @@
         st.lastTickAt = 0;
         saveQuota();
         stopTimers();
+        stopVisWatch();
+        if (!_pausingByWatcher) _pausedByHidden = null;
         st.pending = [];
         st.mode = '';
         // 恢复播放器默认缓冲深度（弱网抗抖动）
