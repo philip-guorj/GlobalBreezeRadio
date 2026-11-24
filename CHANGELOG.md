@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1741 | 7.11.2 | 2026-11-24 | patch | 降本：①字幕分段 1.5s→**3s**（翻译请求 2400→1200 次/小时，成本减半，滞后 1.6→约4秒仍在6秒内，且句子更完整）②DeepSeek 模型 deepseek-chat→**deepseek-flash**（chat 已退役，旧别名由 V4.1-Flash 承接）③新增 Provider.extra_body 透传，对 DeepSeek 关 thinking（V4 默认开 thinking 且 effort=high，翻译会白烧推理 token，实测输出从50-120tok降到3-6tok）；本地与沙箱 .env 的 BR_AI_DEEPSEEK_MODEL 同步更新 |
 | 1740 | 7.11.1 | 2026-11-24 | patch | 非英语台彻底关闭字幕（用户指定）：字幕入口不再走云端 SVIP 路径（原先中文台仍显示 CC 按钮），整个字幕框隐藏；toggle 对非英语台直接拒绝；换台到非英语台时清屏并停掉端侧采集/云端轮询 |
 | 1739 | 7.11.0 | 2026-11-24 | minor | 英文台字幕改为「音频不停顿」模式（用户指定）：DelayAudioProcessor.DELAY_MS 6s→**0**（音频立刻出声、无启动静音），字幕算完即显示；ASR 分段 2s→**1.5s** 加快轮换，实测滞后稳定约 2.5 秒（远小于 6 秒要求）。保留一键切回真同步：DELAY_MS=3000 即可（代价 3 秒启动静音） |
 | 1738 | 7.10.1 | 2026-11-24 | patch | 非英语台加双重闸门（防英文乱码字幕）：①前端 toggleLocal 拒绝非英语台并提示；②原生 ensureReady 加 MODEL_ENGLISH_ONLY 闸门，非英语源直接回 unsupported-lang 不启动识别；③前端处理该状态并提示"端侧字幕目前仅支持英语电台" |

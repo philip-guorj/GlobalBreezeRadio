@@ -684,7 +684,13 @@ BUILTIN_PROVIDERS = {
     # 仅在主 Provider 失败时才会被调用，成本可控。
     "deepseek": {
         "base_url": "https://api.deepseek.com/v1",
-        "model": "deepseek-chat",
+        # 2026-11-24：deepseek-chat 已退役（旧别名由 V4.1-Flash 承接）。
+        # 官方模型名是 deepseek-flash（deepseek-v4-flash 仍被接受但已退役）。
+        "model": "deepseek-flash",
+        # V4 系列**默认开启 thinking 且 effort=high**：翻译这类简单任务若不管，
+        # 每次请求都会先生成一长段思维链，token 与延迟成倍上升。
+        # 这里对 DeepSeek 显式关闭 thinking（走 extra_body 透传）。
+        "extra_body": {"thinking": {"type": "disabled"}},
     },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
@@ -715,6 +721,9 @@ class Provider:
     client: Optional[object] = None
     # 按场景使用的模型映射（由 BR_AI_{NAME}_{SCENE}_MODEL 环境变量填充，可选）
     scene_models: Optional[dict[str, str]] = None
+    # 供应商特有参数，原样透传给 chat.completions.create（可选）。
+    # 例：DeepSeek V4 默认开 thinking，传 {"thinking": {"type": "disabled"}} 关闭。
+    extra_body: Optional[dict] = None
 
 
 class AiService:
@@ -747,7 +756,9 @@ class AiService:
                 continue
             base_url = os.getenv(f"BR_AI_{name.upper()}_BASE_URL", "") or cfg["base_url"]
             model = os.getenv(f"BR_AI_{name.upper()}_MODEL", "") or cfg["model"]
-            self._add_provider(OpenAI, name, key, base_url, model)
+            # 供应商特有参数（如 DeepSeek 关 thinking）随配置一起下发
+            self._add_provider(OpenAI, name, key, base_url, model,
+                               extra_body=cfg.get("extra_body"))
 
         if not self.providers:
             logger.warning("未配置任何 AI Provider（设置 BR_AI_API_KEY 或 BR_AI_GROQ_API_KEY 等）")
@@ -769,8 +780,13 @@ class AiService:
             names = ", ".join(self._ordered_names)
             logger.info(f"AI Service 就绪: providers=[{names}]")
 
-    def _add_provider(self, OpenAI_cls, name: str, api_key: str, base_url: str, model: str):
-        """创建并注册一个 Provider"""
+    def _add_provider(self, OpenAI_cls, name: str, api_key: str, base_url: str, model: str,
+                      extra_body: Optional[dict] = None):
+        """创建并注册一个 Provider。
+
+        extra_body: 供应商特有参数（原样透传给 chat.completions.create）。
+                    例：DeepSeek V4 默认开 thinking，传 {"thinking":{"type":"disabled"}}。
+        """
         try:
             # max_retries=0：关闭 OpenAI SDK 自带的退避重试。
             # 否则 nvidia 503 会触发 SDK 内部重试（0.46s→0.9s→…），
@@ -787,7 +803,8 @@ class AiService:
                         scene_models = {}
                     scene_models[scene] = env_model
             p = Provider(name=name, api_key=api_key[:8] + "...", base_url=base_url,
-                         model=model, client=client, scene_models=scene_models)
+                         model=model, client=client, scene_models=scene_models,
+                         extra_body=extra_body)
             self.providers[name] = p
             self._ordered_names.append(name)
             model_info = f"{model}" + (f" + {len(scene_models)} 场景模型" if scene_models else "")
@@ -857,6 +874,10 @@ class AiService:
                         max_tokens=tokens,
                         timeout=timeout,
                     )
+                    # 供应商特有参数（如 DeepSeek 的 thinking 开关）。
+                    # openai SDK 用 extra_body 透传非标准字段。
+                    if p.extra_body:
+                        create_kwargs["extra_body"] = p.extra_body
                     resp = p.client.chat.completions.create(**create_kwargs)
                     content = resp.choices[0].message.content
                     # 思考模型（如 stepfun-ai/step-3.7-flash）可能把回答放在
