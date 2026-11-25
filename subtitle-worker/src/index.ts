@@ -123,7 +123,11 @@ async function handleSubtitle(request: Request, url: URL, env: any, ctx: Executi
   const latestSn = segs[segs.length - 1].sn;
 
   // 只处理客户端「前方」的分片：sn > clientSn 且 sn <= clientSn+MAX_AHEAD
-  const todo = segs.filter((s) => s.sn > clientSn && s.sn <= clientSn + MAX_AHEAD);
+  // 兜底：部分老 APK 会把 sn 算得远落后于直播边缘（ExoPlayer 只给剩余窗口时长），
+  // 那样 todo 全是已经播过去的分片，永远出不了字。这里把过旧的 clientSn 拉回
+  // latestSn - MAX_AHEAD，保证至少能处理到紧邻直播边缘的分片。
+  const effClientSn = Math.max(clientSn, latestSn - MAX_AHEAD);
+  const todo = segs.filter((s) => s.sn > effClientSn && s.sn <= effClientSn + MAX_AHEAD);
 
   // 每次最多处理 2 段，且**并行**：串行时首条字幕要等两段 ASR 跑完（10s+），
   // 并行后首条字幕 ≈ 单段耗时（实测 5s 内），体验差别明显。

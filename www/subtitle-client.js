@@ -29,16 +29,10 @@
         pending: [],
         unsupported: 0,
         dueAt: 0,
-        entitled: null,
         latestSn: 0,
         avgDur: 6.4,
         snOffset: 3,
         switching: false,
-        usedSec: 0,
-        trialStartAt: 0,     // VIP 体验开始时间戳（72 小时窗口起点；0=未使用过）
-        trialMode: false,
-        quotaDate: '',
-        lastTickAt: 0,
         switchedToHls: false,
         probed: false,
         shownSn: 0,
@@ -57,9 +51,9 @@
         if (typeof window.showToast === 'function') window.showToast(msg, type || 'info', ms || 2600);
     }
 
-    // ---------- SVIP 权益（字幕单独购买，与 VIP 完全无关）----------
-    // 服务端：/api/v2/subtitle/status（账号级，来自 vip_orders 的 subtitle 订单）；
-    // 沙箱测试通道：?sub=1 或 localStorage 标记。
+    // ---------- 字幕权益：VIP 会员专属（2026-11-24 起取消独立字幕付费档）----------
+    // 字幕不再单独售卖：权益直接等于 Entitlement.isVip()（账号级 + 设备级均认）。
+    // 因此 /subtitle/status 轮询、3 天试用、每日额度、¥10/月购买弹窗全部移除。
     // ---------- 语言（方案 A：HLS 台全量 + 按台语言翻译）----------
     var LANG_NAME = {
         english: 'English', american: 'English', british: 'English',
@@ -103,19 +97,6 @@
     /** 个别台主播放是 MP3（无分片序号，无法对齐），但它有同一路的 HLS 变体。
      *  BBC World Service 主条目(232342)就是 MP3，HLS 128k 变体与它同播。
      *  用户开字幕时切到 HLS 变体，音字才能对齐；播放失败则回退原 MP3。 */
-    // 每日额度（白名单已于 2026-11-24 去掉，直连流不再按台拦截）
-    var DAILY_LIMIT_MIN = 60;       // 每人每天字幕时长上限（分钟）
-    /**
-     * VIP 免费体验字幕：**首次开启后 72 小时内不限时长**（用户 2026-11-24 定）。
-     *
-     * 与旧实现的区别：旧的是「累计 15 分钟」，说话断断续续也算时长，
-     * 用户看不懂「3 天」这种说法。改成时间窗口后，用户只需知道
-     * 「点开后 3 天内随便用」，提示一目了然。
-     */
-    var TRIAL_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;   // 3 天 = 72 小时
-    var TRIAL_KEY = 'br_sub_trial_start';            // 存首次开启的时间戳（ms）
-    var QUOTA_KEY = 'br_sub_quota';
-
     var HLS_PREFER = {
         '232342': 'http://as-hls-ww-live.akamaized.net/pool_87948813/live/ww/bbc_world_service/bbc_world_service.isml/bbc_world_service-audio%3d96000.norewind.m3u8'
     };
@@ -123,61 +104,39 @@
         return (station && HLS_PREFER[String(station.id)]) || '';
     }
 
-    /** API 基址：APK 的 WebView origin 是 https://localhost，相对路径会打到本地壳，
-     *  必须用 getApiUrl() 的绝对地址（沙箱/生产由构建时域名改写决定）。 */
-    function apiBase() {
-        try {
-            var b = (typeof window.getApiUrl === 'function') ? String(window.getApiUrl('') || '') : '';
-            if (b) return b.replace(/\/v1\/?$/, '/v2');
-        } catch (e) { /* fallthrough */ }
-        return '/api/v2';
-    }
-
-    function token() { try { return localStorage.getItem('brUserToken') || ''; } catch (e) { return ''; } }
     function deviceId() {
         try { return (typeof window.getOrCreateDeviceId === 'function' && window.getOrCreateDeviceId()) || ''; } catch (e) { return ''; }
-    }
-    function loggedIn() { return !!token(); }
-
-    function platform() {
-        try {
-            if (window.Entitlement && typeof window.Entitlement.platform === 'function') return window.Entitlement.platform();
-        } catch (e) { /* ignore */ }
-        return 'web';
-    }
-    /** 能否在端内购买：iOS 与 Google Play 版一律不显示（商店规则） */
-    function canBuy() {
-        if (window.BR_PLAY_BUILD) return false;
-        return platform() !== 'ios';
     }
 
     function testFlag() {
         try {
-            // 1688：测试后门（?sub=1 与 localStorage 标记）仅限沙箱域 dev.breezeradio.com.cn。
-            // 生产域（breezeradio.com.cn，非 dev 前缀）一律不认，强制走 /subtitle/status 的
-            // 账号级校验——此前生产也认 localStorage['br_svip_subtitle_entitled']，等于任何人在
-            // 控制台 setItem 一下即可白嫖字幕（user 3 实测：无 subtitle 订单仍见字幕，即此残留）。
+            // 测试后门（?sub=1 与 localStorage 标记）仅限沙箱域 dev.breezeradio.com.cn。
+            // 生产域一律不认，强制走 Entitlement.isVip() 的账号/设备级会员校验。
             var host = String(location.hostname || '').toLowerCase();
             var isSandbox = host === 'dev.breezeradio.com.cn' || /(^|\.)dev\.breezeradio\.com\.cn$/.test(host);
             if (!isSandbox) return false;
             if (new URLSearchParams(location.search).get('sub') === '1') return true;
-            return localStorage.getItem('br_svip_subtitle_entitled') === '1';
+            return localStorage.getItem('br_vip_subtitle_test') === '1';
         } catch (e) { return false; }
     }
 
-    /** 同步读缓存值；未知时返回 null（由 loadStatus 刷新） */
+    /** 同步读权益：VIP（账号级 + 设备级均认）即有权使用字幕。
+     *  不再有独立的字幕付费档，也不再查 /subtitle/status。 */
     function isEntitled() {
         if (testFlag()) return true;
-        return st.entitled;
+        return isVip();
     }
 
+    /** 刷新会员状态后再判定，避免登录/开通刚完成时权益缓存仍是旧值而误拦会员。 */
     function loadStatus(cb) {
-        if (testFlag()) { st.entitled = true; if (cb) cb(true); return; }
-        if (!loggedIn()) { st.entitled = false; if (cb) cb(false); return; }
-        fetch(apiBase() + '/subtitle/status', { headers: { Authorization: 'Bearer ' + token() } })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (j) { st.entitled = !!(j && j.active); if (cb) cb(st.entitled); })
-            .catch(function () { st.entitled = false; if (cb) cb(false); });
+        var done = function () { if (cb) cb(isEntitled()); };
+        try {
+            if (window.Entitlement && typeof window.Entitlement.refresh === 'function') {
+                window.Entitlement.refresh().then(done, done);
+                return;
+            }
+        } catch (e) { /* ignore */ }
+        done();
     }
 
     // ---------- 当前电台 / HLS 实例 ----------
@@ -271,7 +230,14 @@
                     var dur = (typeof np.getPlaybackDurationMs === 'function') ? Number(np.getPlaybackDurationMs()) : -1;
                     if (pos >= 0 && dur > pos) {
                         var latSec = (dur - pos) / 1000;   // ExoPlayer：直播窗口剩余时长 ≈ 落后直播边缘
-                        return Math.max(1, st.latestSn - Math.round(latSec / (st.avgDur || 6.4)));
+                        // 旧 APK 的 getPlaybackDurationMs 返回的是整段直播窗口（几十秒甚至更长），
+                        // 换算出来会是「落后 5~20 个分片」——而 Worker 只处理 sn+1..sn+4，
+                        // 于是永远在请求已经播过的片段，返回空 captions，前端卡在「字幕加载中」。
+                        // 夹在 0~3 片（hls.js 常态）以内，越界就退回默认偏移。
+                        var hopsRaw = Math.round(latSec / (st.avgDur || 6.4));
+                        var hops = (isFinite(hopsRaw) && hopsRaw >= 0 && hopsRaw <= 3)
+                            ? hopsRaw : (st.snOffset || 3);
+                        return Math.max(1, st.latestSn - hops);
                     }
                 } catch (e) { /* 老 APK 没有这两个方法 → 走默认偏移 */ }
             }
@@ -382,7 +348,7 @@
      * "(speaking in foreign language)"、"Beijing's largest public..."），
      * 再翻译也毫无意义。要支持中文需换 Qwen3-ASR（960MB，30 语言 + 22 方言）。
      *
-     * 所以非英语电台**不给端侧字幕入口**，回落到云端字幕（SVIP）。
+     * 所以非英语电台**不提供任何字幕入口**（端侧与云端都不给）。
      * 将来接入多语言模型时，把这里改成 return true（或按模型能力判断）。
      */
     function localSupportsStation(station) {
@@ -409,10 +375,9 @@
             toast(t('subtitleLocalEnglishOnly', '端侧字幕目前仅支持英语电台'), 'info', 3000);
             return;
         }
-        // 权益闸门（方案 A）：端侧字幕同属 SVIP 权益。
-        // 试用模式(st.trialMode)由 toggle 放行；这里拦的是绕过 toggle 的调用。
-        if (!st.trialMode && isEntitled() !== true) {
-            toast(t('subtitleNeedSvip', '字幕为 SVIP 权益，请先开通'), 'info', 3000);
+        // 权益闸门：字幕属于 VIP 会员权益（防绕过 toggle 直接调用）。
+        if (!isEntitled()) {
+            toast(t('subtitleNeedVip', '字幕为 VIP 权益，请先开通 VIP'), 'info', 3000);
             return;
         }
         st.on = true;
@@ -420,12 +385,7 @@
         st.stationId = station.id;
         _localFallbackToasted = false;
         setBtnState(true);
-        // 权益计量（方案 A）：端侧同样消耗试用额度/日额度，否则 VIP 试用端侧
-        // 等于无限免费（tick 原先只在云端 start() 里启动，端侧漏了）。
-        loadQuota();
-        loadTrial();
         stopTimers();
-        st.lastTickAt = Date.now();
         st.tickTimer = setInterval(tick, TICK_MS);
         startVisWatch();
         // 刻意不显示任何占位文字：字幕行只留给真实字幕（用户明确要求不要占位）。
@@ -658,68 +618,31 @@
             toast(t('subtitleLocalEnglishOnly', '字幕目前仅支持英语电台'), 'info', 3000);
             return;
         }
-        // 英语台：端侧优先执行（识别在本机，不走网络、不耗服务器），
-        // 但**权益与云端一致**：字幕是 SVIP 权益（用户 2026-11-24 定方案 A）。
-        // 端侧只是把"算力"放在手机上，并不改变"是否付费"这件事。
-        if (localSupported()) {
-            if (isEntitled() === true) { toggleLocal(); return; }
-            if (isEntitled() === false) {
-                // VIP 非 SVIP：给试用额度（与云端一致）
-                if (isVip() && trialLeft()) {
-                    st.trialMode = true;
-                    startTrialIfNeeded();          // 记下首次开启时刻（72 小时窗口起点）
-                    toggleLocal();
-                    toast(trialStartMsg(), 'info', 5000);
-                    return;
-                }
-                askPurchase();
-                return;
-            }
-            // 权益状态未知：先查再决定
-            loadStatus(function (ok) {
-                if (ok) { toggleLocal(); return; }
-                if (isVip() && trialLeft()) {
-                    st.trialMode = true;
-                    startTrialIfNeeded();          // 记下首次开启时刻（72 小时窗口起点）
-                    toggleLocal();
-                    toast(trialStartMsg(), 'info', 5000);
-                    return;
-                }
-                askPurchase();
-            });
-            return;
-        }
         if (st.on) { stop(true); return; }
-        if (isEntitled() === true) { start(); return; }
-        if (isEntitled() === false) {
-            // VIP 非 SVIP：给 30 分钟试用额度
-            if (isVip() && trialLeft()) {
-                st.trialMode = true;
-                startTrialIfNeeded();
-                start();
-                toast(trialStartMsg(), 'info', 5000);
-                return;
-            }
-            askPurchase();
-            return;
-        }
+        // 字幕是 VIP 会员权益：会员直接开，非会员引导开通 VIP。
+        // 端侧只是把算力放在手机上，并不改变「是否付费」这件事。
+        if (isEntitled()) { startSubtitle(); return; }
+        // 权益缓存可能刚过期（登录/开通后未刷新）：先刷新再判，避免误拦会员。
         loadStatus(function (ok) {
-            if (ok) { start(); return; }
-            if (isVip() && trialLeft()) {
-                st.trialMode = true;
-                startTrialIfNeeded();
-                start();
-                toast(trialStartMsg(), 'info', 5000);
-                return;
-            }
+            if (ok) { startSubtitle(); return; }
             askPurchase();
         });
     }
 
+    /** 按设备能力选择端侧或云端链路（调用前权益已校验通过）。 */
+    function startSubtitle() {
+        if (localSupported()) { toggleLocal(); return; }
+        start();
+    }
+
     function askPurchase() {
-        if (!loggedIn()) { toast(t('subtitleNeedLogin', '请先登录后再开通字幕 SVIP'), 'info', 3000); return; }
-        if (!canBuy()) { toast(t('subtitleWebOnly', '字幕 SVIP 请在网站开通'), 'info', 3000); return; }
-        openPurchase();
+        // 字幕属于 VIP 权益：统一复用现有 VIP 开通引导（登录前置 / 微信扫码 / Apple IAP）。
+        // 不弹任何「字幕单独购买」窗口。
+        if (window.Entitlement && typeof window.Entitlement.showVipPrompt === 'function') {
+            window.Entitlement.showVipPrompt();
+            return;
+        }
+        toast(t('subtitleNeedVip', '字幕为 VIP 权益，请先开通 VIP'), 'info', 3000);
     }
 
     function start() {
@@ -742,12 +665,6 @@
             if (st.mode === 'live' && !isPlayingNow()) { toast(t('subtitleUnsupported', '该电台暂不支持字幕')); return; }
         }
 
-        loadQuota();
-        loadTrial();
-        if (st.usedSec >= DAILY_LIMIT_MIN * 60) {
-            toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3000);
-            return;
-        }
         st.on = true;
         st.stationId = station.id;
         st.url = url;
@@ -763,7 +680,6 @@
         setBtnState(true);
         showOverlay(t('subtitleLoading', '字幕加载中…'), '');
         stopTimers();
-        st.lastTickAt = Date.now();
         st.pollTimer = setInterval(poll, POLL_MS);
         st.tickTimer = setInterval(tick, TICK_MS);
         startVisWatch();
@@ -832,8 +748,6 @@
         // 端侧字幕：走本地清理（停原生采集 + 清双行缓存）
         if (st.localMode) { stopLocal(notify); return; }
         st.on = false;
-        st.lastTickAt = 0;
-        saveQuota();
         stopTimers();
         stopVisWatch();
         st.pending = [];
@@ -939,40 +853,6 @@
         var a = audioEl();
         if (!a) return;
         if (!isPlayingNow()) return; // 暂停不清屏，恢复后继续
-        var now = Date.now();
-        if (st.lastTickAt) {
-            var delta = Math.min(2, (now - st.lastTickAt) / 1000);
-            if (delta > 0) {
-                st.usedSec += delta;
-
-                // ① VIP 体验期：首次开启后 72 小时内**不限时长**（用户 2026-11-24 定）。
-                //    只判断窗口是否到期，不再累计分钟数 —— 「3 天」对用户才说得清。
-                if (st.trialMode && trialLeftMs() <= 0) {
-                    st.trialMode = false;
-                    saveQuota();
-                    if (st.localMode) stopLocal(false); else stop(false);
-                    try {
-                        toast(t('subtitleTrialEnd',
-                            'VIP 免费体验 3 天已结束。开通字幕 SVIP（¥10/月）可继续使用，SVIP 同时包含 VIP 全部权益'),
-                            'info', 5000);
-                    } catch (e) { /* ignore */ }
-                    setTimeout(function () { try { askPurchase(); } catch (e) { /* ignore */ } }, 0);
-                    return;
-                }
-
-                // ② 每日时长上限：只对**既没付费也不在体验期**的情况生效。
-                //    付费 SVIP 与 VIP 体验期都不应被 60 分钟卡住（付了钱还限时不合理）。
-                var quotaApplies = !st.trialMode && isEntitled() !== true;
-                if (quotaApplies && st.usedSec >= DAILY_LIMIT_MIN * 60) {
-                    saveQuota();
-                    if (st.localMode) stopLocal(false); else stop(false);
-                    toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3500);
-                    return;
-                }
-                if (Math.floor(st.usedSec) % 10 === 0) saveQuota();
-            }
-        }
-        st.lastTickAt = now;
         var f = fragAtPlayback();
         var sn = currentSn();
         if (!sn) return;
@@ -998,74 +878,14 @@
         }
     }
 
-    function _today() {
-        var d = new Date();
-        return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-    }
-
     function isVip() {
         try { return !!(window.Entitlement && typeof window.Entitlement.isVip === 'function' && window.Entitlement.isVip()); }
         catch (e) { return false; }
     }
-    /** 读取体验起始时间戳；0 表示还没用过体验 */
-    function loadTrial() {
-        try {
-            var v = Number(localStorage.getItem(TRIAL_KEY) || 0) || 0;
-            // 兼容旧值：以前存的是「已用秒数」（0~900），不是时间戳。
-            // 时间戳必然 > 1e12，小于它的都视为旧数据，重置为未使用。
-            st.trialStartAt = (v > 1e12) ? v : 0;
-        } catch (e) { st.trialStartAt = 0; }
-    }
-    /** 记录体验开始（只在第一次开启字幕时写一次） */
-    function startTrialIfNeeded() {
-        if (st.trialStartAt) return;
-        st.trialStartAt = Date.now();
-        try { localStorage.setItem(TRIAL_KEY, String(st.trialStartAt)); } catch (e) { /* ignore */ }
-    }
-    /** 体验剩余毫秒数（未开始=满额；已过期=0） */
-    function trialLeftMs() {
-        if (!st.trialStartAt) return TRIAL_WINDOW_MS;
-        return Math.max(0, TRIAL_WINDOW_MS - (Date.now() - st.trialStartAt));
-    }
-    /** 还剩几天（向上取整，用于提示文案） */
-    function trialDaysLeft() {
-        var ms = trialLeftMs();
-        return ms <= 0 ? 0 : Math.ceil(ms / 86400000);
-    }
-    /** 是否还有体验额度（未用过 或 仍在 72 小时窗口内） */
-    function trialLeft() { return trialLeftMs() > 0; }
-
-    /**
-     * 体验开始的提示（用户 2026-11-24 要求「提示要明确」）。
-     *
-     * 必须讲清三件事，否则用户不知道自己在用什么、还能用多久、之后要付多少：
-     *   1. 这是 VIP 的免费体验，共 3 天（不是 15 分钟，也不是无限制）；
-     *   2. 还剩几天；
-     *   3. 体验结束后怎么办：字幕 SVIP ¥10/月，且**包含 VIP 全部权益**。
-     */
-    function trialStartMsg() {
-        var d = trialDaysLeft();
-        var v = d > 0 ? d : 3;   // 刚开启时窗口是满的，兜底显示 3
-        return t('subtitleTrialStart3d',
-            'VIP 可免费体验字幕 3 天（剩 {d} 天）。到期后需开通字幕 SVIP ¥10/月，SVIP 含 VIP 全部权益')
-            .replace('{d}', v);
-    }
-
-    function loadQuota() {
-        try {
-            var o = JSON.parse(localStorage.getItem(QUOTA_KEY) || 'null');
-            var today = _today();
-            if (o && o.date === today) { st.usedSec = Number(o.sec) || 0; st.quotaDate = today; }
-            else { st.usedSec = 0; st.quotaDate = today; }
-        } catch (e) { st.usedSec = 0; st.quotaDate = _today(); }
-    }
-    function saveQuota() {
-        try { localStorage.setItem(QUOTA_KEY, JSON.stringify({ date: st.quotaDate, sec: Math.round(st.usedSec) })); } catch (e) { /* ignore */ }
-    }
 
     /** 当前台是否支持字幕：HLS（.m3u8 + hls.js 实例）或 live（MP3/AAC 直连流，播放中即可）。
-     *  2026-11-24：去掉直连流的白名单门槛——成本已由 SVIP 权益 + 每日 60 分钟
-     *  + 服务端 1h/设备额度兜住，白名单只会让用户点开新闻台却发现没字幕。 */
+     *  2026-11-24：去掉直连流的白名单门槛——字幕已并入 VIP，白名单只会让用户
+     *  点开新闻台却发现没字幕。 */
     function supportedStation() {
         var station = currentStation();
         if (!station) return false;
@@ -1079,108 +899,27 @@
         return isPlayingNow();
     }
 
-    // ---------- 购买弹窗（¥10/月，手动续费）----------
-    function openPurchase() {
-        if (document.getElementById('brSubBuy')) return;
-        var qr = '/assets/vip/wechat-qr.jpg';
-        var wrap = document.createElement('div');
-        wrap.id = 'brSubBuy';
-        wrap.className = 'br-sub-buy';
-        wrap.innerHTML =
-            '<div class="br-sub-buy-card">' +
-              '<div class="br-sub-buy-title">' + esc(t('subtitleBuyTitle', '字幕 SVIP · ¥10/月')) + '</div>' +
-              '<div class="br-sub-buy-note">' + esc(t('subtitleBuyNote', '网站 / Android App 内开通，按月续费；不开通商店内购')) + '</div>' +
-              '<img class="br-sub-buy-qr" alt="WeChat" src="' + qr + '">' +
-              '<div class="br-sub-buy-price">' + esc(t('subtitleBuyPrice', '扫码支付 ¥10（备注里可写邮箱）')) + '</div>' +
-              '<input class="br-sub-buy-email" id="brSubEmail" type="email" placeholder="' + esc(t('subtitleBuyEmail', '邮箱（用于开通通知，可选）')) + '">' +
-              '<label class="br-sub-buy-file" for="brSubFile">' +
-                '<span class="br-sub-buy-filetxt" id="brSubFileTxt">' + esc(t('subtitleBuyPick', '上传付款成功截图')) + '</span>' +
-                '<input id="brSubFile" type="file" accept="image/*" hidden></label>' +
-              '<img class="br-sub-buy-preview" id="brSubPreview" alt="" hidden>' +
-              '<div class="br-sub-buy-actions">' +
-                '<button type="button" class="br-sub-buy-cancel" id="brSubCancel">' + esc(t('cancel', '取消')) + '</button>' +
-                '<button type="button" class="br-sub-buy-ok" id="brSubSubmit">' + esc(t('subtitleBuySubmit', '提交核验')) + '</button>' +
-              '</div>' +
-              '<div class="br-sub-buy-msg" id="brSubMsg"></div>' +
-            '</div>';
-        document.body.appendChild(wrap);
-        var fileEl = wrap.querySelector('#brSubFile');
-        var preview = wrap.querySelector('#brSubPreview');
-        var txt = wrap.querySelector('#brSubFileTxt');
-        fileEl.addEventListener('change', function () {
-            var f = fileEl.files && fileEl.files[0];
-            wrap.querySelector('.br-sub-buy-file').classList.toggle('has-file', !!f);
-            if (!f) { txt.textContent = t('subtitleBuyPick', '上传付款成功截图'); preview.hidden = true; return; }
-            txt.textContent = f.name;
-            try {
-                preview.src = URL.createObjectURL(f);
-                preview.hidden = false;
-            } catch (e) { preview.hidden = true; }
-        });
-        wrap.querySelector('#brSubCancel').onclick = function () { wrap.remove(); };
-        wrap.addEventListener('click', function (e) { if (e.target === wrap) wrap.remove(); });
-        wrap.querySelector('#brSubSubmit').onclick = function () { submitPurchase(wrap); };
-    }
-
-    function submitPurchase(wrap) {
-        var fileEl = wrap.querySelector('#brSubFile');
-        var msg = wrap.querySelector('#brSubMsg');
-        var f = fileEl.files && fileEl.files[0];
-        if (!f) { msg.textContent = t('subtitleBuyNeedShot', '请先上传付款成功截图'); return; }
-        var fd = new FormData();
-        fd.append('image', f);
-        var email = (wrap.querySelector('#brSubEmail').value || '').trim();
-        if (email) fd.append('email', email);
-        msg.textContent = t('subtitleBuyChecking', '核验中…');
-        fetch(apiBase() + '/subtitle/submit', { method: 'POST', headers: { Authorization: 'Bearer ' + token() }, body: fd })
-            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-            .then(function (res) {
-                if (res.ok && res.j && res.j.active) {
-                    st.entitled = true;
-                    wrap.remove();
-                    toast(t('subtitleBuyOk', '字幕 SVIP 已开通'), 'success', 3000);
-                    // 开通后立刻用最佳路径起字幕：能力支持就走端侧（免费算力在本机），
-                    // 否则走云端。原先无条件 start() 会让端侧设备白跑云端链路。
-                    if (localSupported() && localSupportsStation(currentStation())) {
-                        toggleLocal();
-                    } else {
-                        start();
-                    }
-                    return;
-                }
-                var d = res.j && (res.j.detail || res.j.message);
-                msg.textContent = d || t('subtitleBuyFail', '核验未通过，请确认截图与金额');
-            })
-            .catch(function () { msg.textContent = t('subtitleBuyFail', '核验未通过，请稍后再试'); });
-    }
-
-    function esc(x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
-
     // 初始化：注入 UI；只在「正在播 HLS 台」时显示按钮，
     // 避免首页悬浮无意义按钮，也避免 MP3 台点了才发现不支持。
     function boot() {
         ensureUi();
         setBtnState(false);
-        loadStatus();
-        loadQuota();
-        loadTrial();
+        loadStatus();   // 预热会员状态，避免首次点 CC 时权益缓存仍是旧值
         setInterval(function () {
             ensureUi();  // 极简播放页是懒创建的：每次检查一次，出现后接管 UI
             var ok = supportedStation();
             var station = currentStation();
             if (st.on && !station) stop(false);
-            var buyable = canBuy();
             var box = document.getElementById('plSubbox');
             // 字幕**只对英语台开放**（用户 2026-11-24 明确要求）：
             // 非英语台（中文/日韩等）整个字幕入口隐藏 —— 既不显示 CC 按钮，
-            // 也不会出现任何字幕，包括原本云端 SVIP 那条路径。
-            // 原因：端侧 Whisper 只有英语词表，云端字幕目前也只做英语音源；
-            // 展示一个点了没用的入口只会让人困惑。
+            // 也不会出现任何字幕。原因：端侧 Whisper 只有英语词表，云端字幕
+            // 目前也只做英语音源；展示一个点了没用的入口只会让人困惑。
+            // 非会员也保留按钮：点 CC 会引导开通 VIP（字幕是 VIP 权益）。
             var englishStation = !!station && localSupportsStation(station);
             var localOk = localSupported() && englishStation;
             if (box) {
-                box.hidden = !englishStation
-                        || !(localOk || (ok && (isEntitled() || buyable)) || st.on);
+                box.hidden = !englishStation || !(localOk || ok || st.on);
             }
             // 换成非英语台：若字幕正在跑（端侧或云端），立即停掉并清屏
             if (!englishStation && st.on) stop(false);
@@ -1238,9 +977,8 @@
         },
         _isLocalSupported: localSupported,
         _localMode: function () { return st.localMode; },
-        /** 购买/开通后重新拉取字幕权益（外部调用，如扫码页开通成功时） */
+        /** 开通 VIP 后刷新权益（外部调用，如扫码页开通成功时） */
         _reloadStatus: function (cb) {
-            st.entitled = null;
             loadStatus(function (ok) { if (cb) cb(ok); });
         },
     };
