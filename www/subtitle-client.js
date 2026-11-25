@@ -997,7 +997,12 @@
         var isHls = /\.m3u8/i.test(url);
         if (isHls) {
             if (hlsPrefer(station) && !window.__BR._subtitleSwitching) return true;
-            return !!(hlsRef() || nativePlayer());
+            // 三种播放形态都算「可出字幕」：
+            //   ① WebView 里 hls.js 在播（_hls）
+            //   ② Android 原生 ExoPlayer（RadioPlayer 桥）
+            //   ③ 兜底：音频元素确实在播（部分 WebView / iOS 原生 HLS 没有前两者）
+            // 只认 ①② 会让「明明在响但 CC 不出现」——用户反馈过这个。
+            return !!(hlsRef() || nativePlayer() || isPlayingNow());
         }
         // live 模式：直连流播放中即可（浏览器 audio 元素正在播）
         return isPlayingNow();
