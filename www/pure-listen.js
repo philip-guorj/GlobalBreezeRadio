@@ -810,8 +810,8 @@
                                 '<span class="pl-dial-q" id="plDialQ"></span>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
-                            // 字幕（SVIP 单独权益）：台名下方一行 CC 开关 + 字幕正文；
-                            // 只在 HLS 台显示，非 SVIP 点击弹开通提示。
+                            // 字幕（VIP 会员权益）：台名下方一行 CC 开关 + 字幕正文；
+                            // 只对英语台显示，非会员点击引导开通 VIP。
                             '<div class="pl-subbox" id="plSubbox" hidden>' +
                                 '<button type="button" class="pl-cc" id="plCcBtn" aria-pressed="false" aria-label="' + t('subtitle', '字幕') + '">CC</button>' +
                                 '<div class="pl-subtext" id="plSubtext" aria-live="polite">' +

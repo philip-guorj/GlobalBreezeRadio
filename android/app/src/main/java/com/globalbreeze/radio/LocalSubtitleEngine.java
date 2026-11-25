@@ -109,7 +109,7 @@ public class LocalSubtitleEngine {
     private final ExecutorService initExecutor = singleThread("br-lite-init");
     private final ExecutorService asrExecutor = singleThread("br-lite-asr");
     private final ExecutorService translateExecutor = singleThread("br-lite-trans");
-    /** 按「音频出声时刻」定时投递字幕（与 6 秒音频延时对齐） */
+    /** 按「音频出声时刻」定时投递字幕（与 DELAY_MS 音频延时对齐） */
     private final ScheduledExecutorService emitExecutor =
             Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
                 @Override public Thread newThread(Runnable r) {
@@ -337,8 +337,8 @@ public class LocalSubtitleEngine {
         fallbackNotified = false;
         // 新会话代际：让上一次会话残留的待显示字幕全部作废（换台防串台）
         sessionGen.incrementAndGet();
-        // 【顺序关键】先开音频延时（攒 6 秒缓冲），再开 tap。
-        // tap 在延时之前 → 拿到的音频比耳朵听到的早 6 秒，字幕才能与声音同步出现。
+        // 【顺序关键】先开音频延时（攒 DELAY_MS 缓冲），再开 tap。
+        // tap 在延时之前 → 拿到的音频比耳朵听到的早 DELAY_MS，字幕才能与声音同步出现。
         // 只有需要"真同步"（DELAY_MS>0）才压后音频；=0 时完全不碰音频，立刻出声
         DelayAudioProcessor.getInstance().setEnabled(DelayAudioProcessor.DELAY_MS > 0);
         // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
@@ -851,7 +851,7 @@ public class LocalSubtitleEngine {
         pcmQueue.clear();               // 丢掉旧台残留 PCM
         resetPendingTranslation();      // 丢掉旧台攒到一半的句子
         resetSegment = true;            // 让 asrLoop 放弃手上半段旧音频
-        // 延时缓冲里还是旧台的音频，必须清掉，否则新台开头会先播 6 秒旧台声音
+        // 延时缓冲里还是旧台的音频，必须清掉，否则新台开头会先播 DELAY_MS 旧台声音
         DelayAudioProcessor.getInstance().clearBuffer();
         Log.i(TAG, "换台：字幕音频源已切到新电台（采集不断流）");
     }

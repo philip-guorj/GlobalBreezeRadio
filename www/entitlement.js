@@ -393,7 +393,7 @@
         /** VIP 价值页：列权益、讲价值。未登录也可直接订阅；登录为可选（跨设备同步） */
         _renderValueModal: function (feature, logged) {
             logged = (logged === undefined) ? _loggedIn() : logged;
-            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB6')]
+            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB6'), _t('vipB7')]
                 .filter(function (x) { return !!x; });
             var sub = logged ? _t('vipValueSub') : _t('vipValueSubGuest');
             if (!sub) sub = _t('vipValueSub');
@@ -415,7 +415,7 @@
         /** 开通成功后的「欢迎 / 祝贺」页：确认会员身份，并重放被拦截的操作 */
         showActivated: function () {
             api._pendingFeature = null;
-            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB5'), _t('vipB6')].filter(function (x) { return !!x; });
+            var benefits = [_t('vipB1'), _t('vipB2'), _t('vipB3'), _t('vipB4'), _t('vipB5'), _t('vipB6'), _t('vipB7')].filter(function (x) { return !!x; });
             var note = '';
             try {
                 var exp = api.getVipExpire();

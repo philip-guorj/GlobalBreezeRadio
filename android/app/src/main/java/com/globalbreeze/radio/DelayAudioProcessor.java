@@ -8,17 +8,17 @@ import java.nio.ByteBuffer;
 import java.util.Arrays;
 
 /**
- * 音频起播延迟（2026-11-24）：新台先静音 6 秒，随后音频与字幕一起出来。
+ * 音频起播延迟（2026-11-24）：新台先静音 DELAY_MS，随后音频与字幕一起出来。
  *
  * 【为什么】Whisper 4 秒分段 + 推理约 1 秒，字幕天生比声音晚约 5 秒。要让它"同步出现"，
  * 唯一的办法是把音频也压后同样的时长：本 processor 把音频延迟 {@link #DELAY_MS}，
- * 而字幕 tap 挂在它**之前**，于是 tap 拿到的音频比耳朵听到的早 6 秒，
+ * 而字幕 tap 挂在它**之前**，于是 tap 拿到的音频比耳朵听到的早 DELAY_MS，
  * 识别算完时对应的声音刚好播到 —— 字幕与音频同时出现。
  *
- * 【不"刹车"的关键】预热期（缓冲未满的 6 秒）必须输出**等长静音**，
+ * 【不"刹车"的关键】预热期（缓冲未满的 DELAY_MS）必须输出**等长静音**，
  * 而不是 0 字节。上一版返回空 buffer，导致 AudioSink 长时间拿不到数据、
  * 播放器判定饥饿并反复重缓冲，听感就是"刹车"。输出静音能让 sink 持续匀速消费，
- * 6 秒后无缝接上真实音频。
+ * 预热结束后无缝接上真实音频。
  *
  * 【链路】gain → LocalSubtitleProcessor(tap) → DelayAudioProcessor → AudioTrack
  * 【开关】字幕关闭时 enabled=false，纯透传（零延迟、零内存开销），正常听台不受影响。
@@ -34,17 +34,20 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
      * 把音频压后 D 毫秒后，字幕相对声音的滞后就变成 (3.5 - D) 秒。
      * 代价是点开字幕时会有 D 毫秒静音（之后完全不受影响）。
      *
-     * 【当前取值】3000 —— 用户 2026-11-24 要求"字幕再提前 3 秒（2+1）"：
-     * 在 2000 基础上再 +1000，滞后从 3.5 秒降到约 0.5 秒（基本贴住声音），
-     * 启动静音 3 秒。
+     * 【当前取值】5000 —— 用户 2026-11-25 要求"字幕比音频再超前 2 秒"，
+     * 沿用上次口径（2000→3000 记作"再提前 3 秒(2+1)"），在 3000 基础上再 +2000。
+     * 注意：3500 已到"滞后 0（完全同步）"；displayAt 有 Math.max 下限，
+     * 字幕不会早于声音，本版把余量留足到 5000，确保推理波动时也贴住声音，
+     * 实际效果是消除残余的约 0.5 秒滞后。启动静音 5 秒。
      *
      * 【调参参考（分段 3 秒 + 推理 ~0.5 秒）】
      *   0    → 滞后 3.5s，零启动静音（最自然，但字幕偏慢）
      *   2000 → 滞后 1.5s，静音 2s
-     *   3000 → 滞后 0.5s，静音 3s  ← 当前
+     *   3000 → 滞后 0.5s，静音 3s
      *   3500 → 滞后 0（完全同步），静音 3.5s
+     *   5000 → 滞后 0（同步，留 1.5s 推理余量），静音 5s  ← 当前
      */
-    public static final int DELAY_MS = 3000;
+    public static final int DELAY_MS = 5000;
 
     private static final DelayAudioProcessor INSTANCE = new DelayAudioProcessor();
     public static DelayAudioProcessor getInstance() { return INSTANCE; }
@@ -66,8 +69,8 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
     public boolean isEnabled() { return enabled; }
 
     /**
-     * 换台时清空延时缓冲：里面还是旧台的音频，若不清会先播 6 秒旧台声音。
-     * 清空后重新攒 6 秒新台音频（期间输出静音，保持 sink 匀速消费不饥饿）。
+     * 换台时清空延时缓冲：里面还是旧台的音频，若不清会先播 DELAY_MS 旧台声音。
+     * 清空后重新攒 DELAY_MS 新台音频（期间输出静音，保持 sink 匀速消费不饥饿）。
      */
     public void clearBuffer() {
         // 注意：不能叫 reset() —— BaseAudioProcessor.reset() 是 final，无法覆盖
@@ -132,7 +135,7 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
 
             if (fill < capacity) {
                 // 预热期：把输入塞进缓冲，同时输出**等长静音**保持 sink 匀速消费。
-                // 这样既攒够 6 秒音频，又不会让播放器饿死（上一版空输出的"刹车"根因）。
+                // 这样既攒够 DELAY_MS 音频，又不会让播放器饿死（上一版空输出的"刹车"根因）。
                 int space = capacity - fill;
                 int take = Math.min(n, space);
                 for (int i = 0; i < take; i++) {
@@ -149,7 +152,7 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
                 return;
             }
 
-            // 稳态：读出 6 秒前的音频，写入当前音频
+            // 稳态：读出 DELAY_MS 前的音频，写入当前音频
             ByteBuffer out = replaceOutputBuffer(n);
             for (int i = 0; i < n; i++) {
                 out.put(ring[readPos]);

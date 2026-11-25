@@ -255,10 +255,13 @@
      *     b) 清单声明 minApkCode（本版含原生改动，native 低于它就必须装包）
      *        —— 例：客户端停留在 824，本版 830 改了原生 Java，即使它已热更到 829
      *        的 JS，也必须装 830 的 APK 才能拿到原生修复。
-     *   needHot：服务器提供热更包、当前 JS（meta code）落后、且**无需装新版 APK**
-     *     → 可仅热更免安装（zip 只覆盖 www，原生改动不在其中）。
-     * 行为约定：needHot 恒不含 needApk 为真的情况 —— 需要装包时热更救不了原生，
-     * 强推热更会留下"热更完仍提示有更新"的半残态（5.31.12 事故同源）。
+     *   needHot：服务器提供热更包、当前 JS（meta code）落后，且本版未声明
+     *     minApkCode 强制装包（或设备已装够新的 APK）→ 可仅热更免安装。
+     * 行为约定（2026-11-25 加固）：清单 minApkCode>0 且 native 低于它时，
+     *   说明本版含原生改动、必须装 APK，needHot 恒为 false —— 热更只覆盖 www，
+     *   强推热更会留下"热更完仍提示有更新"的半残态（5.31.12 / 1762 事故同源）。
+     *   服务端侧配套：含原生改动的清单 zipUrl=null（publish_apk.py /
+     *   build_sandbox_apk.py），两端互为兜底，任一侧漏配都不会自动下热更包。
      */
     window.resolveAppUpdate = function(data) {
         var r = { hasUpdate: false, needApk: false, needHot: false, nativeCode: 0, apkCode: 0, serverCode: 0, minApkCode: 0 };
@@ -273,12 +276,13 @@
         r.nativeCode = native;
         r.apkCode = apkCode;
         r.minApkCode = minApk;
-        r.needApk = (apkCode > native) || (minApk > 0 && native < minApk);
+        var forceApk = minApk > 0 && native < minApk;
+        r.needApk = (apkCode > native) || forceApk;
         // needHot：有热更包且当前 JS（meta code）落后于服务器。
         // meta >= server（HTML 已是最新/超前）时一律 false：重下同版 zip 没有新内容，
         // 也补不了 native < server 的差距（那是 needApk 的事）——否则"陈旧标记重试"
         // 会反复重下同一版 zip 并循环弹"重启更新"（2026-11-07 沙箱 1337 设备实锤）。
-        r.needHot = meta < server && !!data.zipUrl;
+        r.needHot = meta < server && !!data.zipUrl && !forceApk;
         r.hasUpdate = r.needApk || r.needHot;
         return r;
     };
@@ -406,7 +410,7 @@
 
     /**
      * 纯 JS 热更自动下载（热更无需用户操作）：
-     * - 仅当 needHot 时执行（不再要求 needApk=false）；
+     * - 仅当 needHot 时执行；needHot 已排除「minApkCode 强制装包且 native 未达标」；
      * - 调用原生 downloadUpdate 后由 UpdateManager 完成下载→校验→
      *   serverBasePath 写入→弹窗"重启更新"；
      * - 幂等：同一版本只自动触发一次；浏览器/无桥环境自动跳过。
@@ -419,8 +423,9 @@
             if (!u || !u.zipUrl) return;
             if (!(window.RadioPlayer && typeof window.RadioPlayer.downloadUpdate === 'function')) return;
             var _res = window.resolveAppUpdate ? window.resolveAppUpdate(u) : null;
-            // needHot=true 时就自动热更；needApk=true 时用户也可手动选"下载 APK"，
-            // 热更和 APK 更新可以并行：先热更 JS 保证功能可用，APK 稍后再装
+            // needHot=true 才自动热更。强制装包版（本版含原生改动）由 resolveAppUpdate
+            // 把 needHot 置 false，直接走「下载新 APK」，避免热更完 native 仍落后的半残态；
+            // 常规新版 APK（apkCode>native）+ 纯前端热更仍可并行，先热更保证功能可用。
             if (!_res || !_res.needHot) return;
             var code = parseInt(u.versionCode, 10) || 0;
             if (!code || window._brHotTriggered(code)) return;

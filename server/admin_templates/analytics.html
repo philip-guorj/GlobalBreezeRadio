@@ -77,6 +77,30 @@
   </div>
 </div>
 
+{# === 字幕使用时长 === #}
+<div class="grid" style="grid-template-columns:1fr">
+  <div class="card" style="border-left:4px solid #9333ea">
+    <h3>字幕使用时长趋势（分钟/天）<span style="font-size:11px;color:#999;font-weight:normal">（点击柱子查看当日用户明细）</span></h3>
+    <div style="display:flex;gap:16px;margin:8px 0 4px;font-size:12px;color:#555">
+      <span>事件数：<b style="color:#333">{{ subtitle_summary.events }}</b></span>
+      <span>用户数：<b style="color:#333">{{ subtitle_summary.users }}</b></span>
+      <span>总时长：<b style="color:#333">{{ "%.1f" % (subtitle_summary.total_seconds / 60) }} 分钟</b></span>
+    </div>
+    <div class="chart-box"><canvas id="subtitleChart"></canvas></div>
+  </div>
+</div>
+
+<!-- 字幕用户明细弹窗 -->
+<div id="subtitleModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.4);z-index:9999;justify-content:center;align-items:center">
+  <div style="background:#fff;border-radius:12px;max-width:560px;width:92%;max-height:80vh;overflow:auto;padding:20px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <h3 id="subtitleModalTitle" style="margin:0">字幕使用明细</h3>
+      <button onclick="document.getElementById('subtitleModal').style.display='none'" style="background:none;border:none;font-size:20px;cursor:pointer;color:#999">×</button>
+    </div>
+    <div id="subtitleModalBody" style="font-size:13px">加载中…</div>
+  </div>
+</div>
+
 {# === 表格：热门电台（按收听次数）=== #}
 <div class="grid" style="grid-template-columns:1fr 1fr">
   <div class="card">
@@ -158,6 +182,81 @@
 </div>
 
 <script>
+// === 字幕使用时长趋势 ===
+(function(){
+  var labels = [{% for d in subtitle_daily %}'{{ d.day.strftime('%m-%d') if d.day else '' }}',{% endfor %}];
+  var data = [{% for d in subtitle_daily %}{{ "%.1f" % (d.total_seconds / 60) }},{% endfor %}];
+  var dayLabels = [{% for d in subtitle_daily %}'{{ d.day.strftime('%Y-%m-%d') if d.day else '' }}',{% endfor %}];
+  var ctx = document.getElementById('subtitleChart');
+  if (!ctx) return;
+  var chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: '字幕时长(分钟)',
+        data: data,
+        backgroundColor: 'rgba(147,51,234,0.6)',
+        borderColor: '#9333ea',
+        borderWidth: 1,
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      onClick: function(evt, elements) {
+        if (!elements.length) return;
+        var idx = elements[0].index;
+        var day = dayLabels[idx];
+        if (!day) return;
+        showSubtitleDetail(day);
+      },
+      onHover: function(evt, elements) {
+        evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      }
+    }
+  });
+})();
+
+// 点击柱子 → 加载该天用户明细
+function showSubtitleDetail(day) {
+  var modal = document.getElementById('subtitleModal');
+  var title = document.getElementById('subtitleModalTitle');
+  var body = document.getElementById('subtitleModalBody');
+  title.textContent = '字幕使用明细 · ' + day;
+  body.innerHTML = '加载中…';
+  modal.style.display = 'flex';
+  fetch('/admin/api/subtitle/daily-detail?day=' + encodeURIComponent(day))
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d.error) { body.innerHTML = '<p style="color:red">加载失败：' + d.error + '</p>'; return; }
+      var html = '<p style="color:#666;font-size:12px;margin:0 0 10px">事件数 <b>' + d.summary.events + '</b> · 用户数 <b>' + d.summary.users + '</b> · 总时长 <b>' + d.summary.total_min + ' 分钟</b></p>';
+      if (!d.rows.length) {
+        html += '<p style="color:#999;text-align:center;padding:20px">该日暂无记录</p>';
+      } else {
+        html += '<table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr>'
+          + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">用户</th>'
+          + '<th style="text-align:right;padding:4px 6px;border-bottom:2px solid #eee">时长</th>'
+          + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">电台</th>'
+          + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">时间</th>'
+          + '</tr></thead><tbody>';
+        d.rows.forEach(function(r) {
+          var dur = r.duration_sec >= 60 ? r.duration_min + ' 分钟' : r.duration_sec + ' 秒';
+          var local = r.local_mode ? '<span title="端侧" style="color:#9333ea;font-size:10px">端侧</span> ' : '';
+          html += '<tr><td style="padding:4px 6px;border-bottom:1px solid #f5f5f5">' + local + r.user + '</td>'
+            + '<td style="padding:4px 6px;text-align:right;border-bottom:1px solid #f5f5f5;color:#333">' + dur + '</td>'
+            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#666">' + r.station_id + '</td>'
+            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#999">' + r.time + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      }
+      body.innerHTML = html;
+    })
+    .catch(function(e) { body.innerHTML = '<p style="color:red">请求失败：' + e + '</p>'; });
+}
+
 // === 每日收听次数趋势 ===
 new Chart(document.getElementById('dailyChart'),{
   type:'bar',

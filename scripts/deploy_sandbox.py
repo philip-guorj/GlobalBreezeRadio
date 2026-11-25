@@ -518,7 +518,7 @@ def sync_sandbox_api(client, sftp, dry_run: bool = False, sync_env: bool = False
     return env_ok
 
 
-def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
+def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False, min_apk_code=0):
     print("=" * 78)
     print(f"沙箱热更（目标：{SANDBOX_DOMAIN}）—— 生产 {PROD_HOST} 不在本脚本作用域内")
     print("=" * 78)
@@ -612,16 +612,29 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
             print("\n🗂️ 同步沙箱站点根目录资源（按 MD5 增量，不删除远端沙箱专属文件）...")
             sync_root_assets(client, sftp, tmp_www, REMOTE_DIR)
 
-            vinfo = {"versionCode": vc, "versionName": vn, "minApkCode": 0}
+            # 2026-11-25 修复：本版是否「强制装包」只由「本次是否含原生改动」决定
+            # （= 是否显式传 --min-apk-code），**不再继承上一版的 minApkCode**。
+            # 旧逻辑 _prev_min=backup.minApkCode 会把上一版（如 1763）的强制态
+            # 传染给纯前端版（如 1766），导致纯前端版误写 minApkCode>0 + zipUrl=null，
+            # 让用户白装旧包、拿不到本版热更修复（2026-11-25 1766 实锤）。
+            # 本版强制装包 = 显式传值；否则归 0（热更态）。
+            _prev_min = int(backup.get("minApkCode", 0) or 0)
+            _force_min = int(min_apk_code or 0)
+            no_zip = _force_min > 0
+            vinfo = {"versionCode": vc, "versionName": vn, "minApkCode": _force_min}
             for k in ("apkUrl", "apkSize", "apkCode", "iosStoreUrl"):
                 if k in backup:
                     vinfo[k] = backup[k]
             vinfo.setdefault("apkUrl", f"/{APK_NAME}")
             vinfo.setdefault("apkSize", 0)
             vinfo.setdefault("apkCode", vc)
-            vinfo["zipUrl"] = f"/web-updates/{zip_name}?h={zip_md5[:8]}"
-            vinfo["zipSize"] = zip_size
-            vinfo["zipMd5"] = zip_md5
+            if no_zip:
+                vinfo["zipUrl"] = None
+                print(f"  📭 强制装包版（minApkCode={_force_min}）：清单不声明热更包 zipUrl")
+            else:
+                vinfo["zipUrl"] = f"/web-updates/{zip_name}?h={zip_md5[:8]}"
+                vinfo["zipSize"] = zip_size
+                vinfo["zipMd5"] = zip_md5
 
             print("\n📤 写入沙箱 app-version.json ...")
             tmp_ver = os.path.join(tempfile.gettempdir(), "br-app-version-sandbox.json")
@@ -656,25 +669,34 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False):
         try:
             url = _with_token(f"{BASE_URL}/app-version.json?_={int(time.time() * 1000)}")
             online = json.loads(_http_get(url)[0].decode("utf-8"))
-            hit = online.get("versionCode") == vc and online.get("zipMd5") == zip_md5
+            _min_online = int(online.get("minApkCode", 0) or 0)
+            if _min_online > 0:
+                # 强制装包版：期望清单里没有 zip（zipUrl=null），不能拿 zipMd5 比对
+                hit = online.get("versionCode") == vc and online.get("zipUrl") in (None, "")
+            else:
+                hit = online.get("versionCode") == vc and online.get("zipMd5") == zip_md5
             print(f"  app-version.json: v{online.get('versionName')} code={online.get('versionCode')} "
-                  f"zipMd5={str(online.get('zipMd5'))[:8]}…  {'一致 ✅' if hit else '❌ 不一致'}")
+                  f"minApkCode={_min_online} zipUrl={online.get('zipUrl')} "
+                  f"{'一致 ✅' if hit else '❌ 不一致'}")
             ok &= hit
         except Exception as e:
             print(f"  ❌ 清单检查失败: {e}")
             ok = False
 
-        try:
-            zu = online.get("zipUrl") or f"/web-updates/{zip_name}"
-            data, resp = _http_get(_with_token(BASE_URL + zu), timeout=60)
-            omd5 = hashlib.md5(data).hexdigest()
-            hit = omd5 == zip_md5 and len(data) == zip_size
-            print(f"  热更包可下载: HTTP {resp.status}, size={len(data)}/{zip_size}, "
-                  f"md5={omd5[:8]}…/{zip_md5[:8]}…  {'一致 ✅' if hit else '❌ 不一致'}")
-            ok &= hit
-        except Exception as e:
-            print(f"  ❌ 热更包下载检查失败: {e}")
-            ok = False
+        if int(online.get("minApkCode", 0) or 0) > 0:
+            print("  📭 本版必须装 APK（minApkCode>0）：清单未声明 zip，跳过热更包下载检查")
+        else:
+            try:
+                zu = online.get("zipUrl") or f"/web-updates/{zip_name}"
+                data, resp = _http_get(_with_token(BASE_URL + zu), timeout=60)
+                omd5 = hashlib.md5(data).hexdigest()
+                hit = omd5 == zip_md5 and len(data) == zip_size
+                print(f"  热更包可下载: HTTP {resp.status}, size={len(data)}/{zip_size}, "
+                      f"md5={omd5[:8]}…/{zip_md5[:8]}…  {'一致 ✅' if hit else '❌ 不一致'}")
+                ok &= hit
+            except Exception as e:
+                print(f"  ❌ 热更包下载检查失败: {e}")
+                ok = False
 
         try:
             html_url = _with_token(f"{BASE_URL}/index.html?_={int(time.time() * 1000)}")
@@ -716,6 +738,10 @@ if __name__ == "__main__":
                     help="不同步沙箱 API（只在确认后端无需变更时用）")
     ap.add_argument("--sync-env", action="store_true",
                     help="沙箱 .env 缺语义搜索配置时，自动从生产 .env 补齐")
+    ap.add_argument("--min-apk-code", type=int, default=0,
+                    help="本版含原生改动时传本版 code：站点同步阶段就写 minApkCode 且不声明 zipUrl，"
+                         "避免先发纯热更清单造成自动热更（须与 build_sandbox_apk.py --min-apk-code 同值）")
     args = ap.parse_args()
     main(dry_run=args.dry_run, skip_health=args.skip_health,
-         skip_api=args.skip_api, sync_env=args.sync_env)
+         skip_api=args.skip_api, sync_env=args.sync_env,
+         min_apk_code=args.min_apk_code)

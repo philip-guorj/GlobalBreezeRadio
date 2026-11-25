@@ -707,6 +707,33 @@ def get_analytics(period="7d"):
         # 按总时长排序的电台 TOP 10（匿名，仅未 merge）
         cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens, COALESCE(SUM(lal.duration), 0) as total_seconds, COALESCE(AVG(lal.duration), 0)::int as avg_seconds FROM listening_anon_log lal JOIN stations s ON s.id=lal.station_id WHERE lal.merged_user_id IS NULL AND lal.played_at > NOW() - INTERVAL '{interval}' AND lal.duration > 0 GROUP BY s.id,s.name,s.country ORDER BY total_seconds DESC LIMIT 10")
         data["anon_top_stations_by_duration"] = cur.fetchall()
+
+        # ============ 字幕使用时长统计 ============
+        # 数据来源：user_feature_events（前端 subtitle-client.js 上报）
+        # feature='subtitle_use'，meta 为 JSON 字符串：{"durationSec": 120, "stationId": "32220", "localMode": false}
+        # 每日汇总：柱状图数据
+        cur.execute(f"""
+            SELECT DATE(created_at) as day,
+                   COUNT(*) as events,
+                   COUNT(DISTINCT user_id) as users,
+                   COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_seconds,
+                   COALESCE(AVG((meta::jsonb->>'durationSec')::int), 0)::int as avg_seconds
+            FROM user_feature_events
+            WHERE feature = 'subtitle_use'
+              AND created_at > NOW() - INTERVAL '{interval}'
+            GROUP BY day ORDER BY day
+        """)
+        data["subtitle_daily"] = cur.fetchall()
+        # 字幕使用摘要卡片
+        cur.execute(f"""
+            SELECT COUNT(*) as events,
+                   COUNT(DISTINCT user_id) as users,
+                   COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_seconds
+            FROM user_feature_events
+            WHERE feature = 'subtitle_use'
+              AND created_at > NOW() - INTERVAL '{interval}'
+        """)
+        data["subtitle_summary"] = cur.fetchone() or {"events": 0, "users": 0, "total_seconds": 0}
     conn.close()
     return data
 
@@ -3586,6 +3613,63 @@ def analytics_page(request: Request, period: str = "7d"):
         section="analytics", period=period, hourly_map=hourly_map,
         hourly_map_anon=hourly_map_anon, daily_map_anon=daily_map_anon,
         daily_duration_map_anon=daily_duration_map_anon, **data))
+
+
+@app.get("/admin/api/subtitle/daily-detail")
+def subtitle_daily_detail(request: Request, day: str):
+    """点击字幕柱状图某根柱子 → 返回该天所有字幕使用记录（用户明细）。
+    day 格式 YYYY-MM-DD。"""
+    redir = require_admin(request)
+    if redir:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    conn = get_conn()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT user_id,
+                       device_id,
+                       meta::jsonb->>'durationSec'  as duration_sec,
+                       meta::jsonb->>'localMode'   as local_mode,
+                       target_id                    as station_id,
+                       created_at
+                FROM user_feature_events
+                WHERE feature = 'subtitle_use'
+                  AND DATE(created_at) = %s::date
+                ORDER BY (meta::jsonb->>'durationSec')::int DESC
+                LIMIT 200
+            """, (day,))
+            rows = []
+            for r in cur.fetchall():
+                uid = r.get("user_id") or r.get("device_id") or "匿名"
+                dur_s = int(r.get("duration_sec") or 0)
+                rows.append({
+                    "user": uid,
+                    "duration_min": round(dur_s / 60, 1),
+                    "duration_sec": dur_s,
+                    "local_mode": r.get("local_mode") == "true",
+                    "station_id": r.get("station_id") or "",
+                    "time": str(r.get("created_at", ""))[:16],
+                })
+            # 该天汇总
+            cur.execute("""
+                SELECT COUNT(*) as events,
+                       COUNT(DISTINCT user_id) as users,
+                       COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_sec
+                FROM user_feature_events
+                WHERE feature = 'subtitle_use' AND DATE(created_at) = %s::date
+            """, (day,))
+            summary = cur.fetchone()
+    finally:
+        conn.close()
+    return JSONResponse({
+        "day": day,
+        "summary": {
+            "events": summary["events"] or 0,
+            "users": summary["users"] or 0,
+            "total_min": round((summary["total_sec"] or 0) / 60, 1),
+        },
+        "rows": rows,
+    })
 
 # ============ 运营看板（实时） ============
 # 与一次性导出报告的区别：数据由 /admin/api/ops 每次请求现算（sar/journalctl 结果短时缓存），
