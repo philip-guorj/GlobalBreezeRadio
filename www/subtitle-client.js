@@ -164,9 +164,33 @@
     }
 
     // ---------- 当前电台 / HLS 实例 ----------
+    /** 当前播放的台。
+     *  只读 __BR._currentPlayingStation 不够：冷启动恢复播放、从迷你栏进极简页等场景
+     *  这个全局可能还没被赋值，字幕模块于是判定「没有台」→ 直接隐藏整个 CC 按钮
+     *  （用户反馈「永久 VIP 在极简页看不到 CC」就是这么来的）。
+     *  这里沿用 listen-heartbeat 的同源兜底链：播放中的卡片 → PlayerCore → stations[idx]。 */
     function currentStation() {
         var BR = window.__BR || {};
-        return BR._currentPlayingStation || null;
+        if (BR._currentPlayingStation) return BR._currentPlayingStation;
+        try {
+            var card = document.querySelector('[data-station].playing');
+            if (card && card.dataset && card.dataset.station) {
+                var parsed = JSON.parse(card.dataset.station);
+                if (parsed && (parsed.station_uuid || parsed.url)) return parsed;
+            }
+        } catch (e) { /* ignore */ }
+        try {
+            var pc = window.PlayerCore;
+            if (pc && typeof pc._findCurrentInDisplayList === 'function') {
+                var s = pc._findCurrentInDisplayList();
+                if (s && (s.station_uuid || s.url)) return s;
+            }
+        } catch (e) { /* ignore */ }
+        try {
+            var list = window.stations, idx = window.currentStationIndex;
+            if (Array.isArray(list) && typeof idx === 'number' && idx >= 0 && list[idx]) return list[idx];
+        } catch (e) { /* ignore */ }
+        return null;
     }
 
     function audioEl() { return document.getElementById('audioPlayer'); }
