@@ -43,6 +43,7 @@
         shownAt: 0,
         lastSn: 0,
         failures: 0,
+        startedAt: 0,        // 本次开启时间戳（ms），用于计算使用时长
     };
 
     function t(key, fb) {
@@ -508,11 +509,13 @@
     }
 
     function stopLocal(notify) {
+        _reportSubtitleUse();
         clearLocalWatchdog();
         if (_resumeTimer) { clearTimeout(_resumeTimer); _resumeTimer = null; }
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
         stopVisWatch();
         st.on = false;
+        st.startedAt = 0;
         st.localMode = false;
         st.localTrans = '';
         st.localOrig = '';
@@ -732,6 +735,7 @@
         st.failures = 0;
         st.latestSn = 0;
         st.lastSn = 0;
+        st.startedAt = Date.now();
         // HLS 低延迟：字幕开启时播放器贴近直播边缘（3→1 个分片），关闭字幕时恢复。
         // 代价：弱网抗抖动缓冲变浅（约 13s → 7s），换字幕延迟 19s → ~10s。
         if (isHls) applyHlsLowLatency(true);
@@ -802,10 +806,28 @@
         }, 500);
     }
 
+    /** 字幕使用时长上报：复用已有 user-behavior 埋点通道（window.trackBehavior.event），
+        feature='subtitle_use'，meta 存 {durationSec, stationId, localMode}。
+        上报时机：字幕关闭时（stop/stopLocal），不是开启时——避免把"开了又立刻关"算成有效使用。 */
+    function _reportSubtitleUse() {
+        if (!st.startedAt) return;
+        var sec = Math.round((Date.now() - st.startedAt) / 1000);
+        try {
+            var ev = window.trackBehavior && window.trackBehavior.event;
+            if (ev) ev('subtitle_use', st.stationId, {
+                durationSec: sec,
+                stationId: st.stationId,
+                localMode: !!st.localMode,
+            });
+        } catch (e) { /* fire-and-forget */ }
+    }
+
     function stop(notify) {
         // 端侧字幕：走本地清理（停原生采集 + 清双行缓存）
         if (st.localMode) { stopLocal(notify); return; }
+        _reportSubtitleUse();
         st.on = false;
+        st.startedAt = 0;
         stopTimers();
         stopVisWatch();
         st.pending = [];
