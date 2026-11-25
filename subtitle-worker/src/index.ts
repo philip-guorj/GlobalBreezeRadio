@@ -256,6 +256,61 @@ async function liveCaptionCachePut(win: number, src: string, cap: Caption, srcLa
   await caches.default.put(key, res);
 }
 
+
+/** 从 MPEG-TS 分片里抽出 ADTS AAC 裸流。
+ *  HLS 的 .ts 分片里是 AAC，但 Groq 只吃 mp3/mp4/m4a 容器——CF AI 额度耗尽时
+ *  没法直接把它喂给 Groq。这里按 188 字节 TS 包解析：先找音频 PID
+ *  （PES stream_id 0xC0-0xDF），再拼 ES 载荷、去掉 PES 头，最后定位 ADTS 同步字。 */
+function extractAdtsFromTs(raw: Uint8Array): Uint8Array | null {
+  const TS = 188;
+  if (raw.length < TS * 2) return null;
+  let base = 0;
+  while (base < raw.length && raw[base] !== 0x47) base++;
+  if (base + TS > raw.length) return null;
+
+  let audioPid = -1;
+  for (let p = base; p + TS <= raw.length; p += TS) {
+    if (raw[p] !== 0x47) continue;
+    const pid = ((raw[p + 1] & 0x1f) << 8) | raw[p + 2];
+    const pusi = (raw[p + 1] >> 6) & 1;
+    const afc = (raw[p + 3] >> 4) & 0x3;
+    let off = p + 4;
+    if (afc & 0x2) off += 1 + raw[off];
+    if (!(afc & 0x1)) continue;
+    if (pusi && off + 4 <= p + TS && raw[off] === 0 && raw[off + 1] === 0 && raw[off + 2] === 1) {
+      const sid = raw[off + 3];
+      if (sid >= 0xc0 && sid <= 0xdf) { audioPid = pid; break; }
+    }
+  }
+  if (audioPid < 0) return null;
+
+  const parts: Uint8Array[] = [];
+  for (let p = base; p + TS <= raw.length; p += TS) {
+    if (raw[p] !== 0x47) continue;
+    const pid = ((raw[p + 1] & 0x1f) << 8) | raw[p + 2];
+    if (pid !== audioPid) continue;
+    const pusi = (raw[p + 1] >> 6) & 1;
+    const afc = (raw[p + 3] >> 4) & 0x3;
+    let off = p + 4;
+    if (afc & 0x2) off += 1 + raw[off];
+    if (!(afc & 0x1)) continue;
+    if (pusi && off + 4 <= p + TS && raw[off] === 0 && raw[off + 1] === 0 && raw[off + 2] === 1) {
+      off += 9 + raw[off + 8]; // 跳过 PES 头（可选头长度在 byte 8）
+    }
+    if (off < p + TS) parts.push(raw.subarray(off, p + TS));
+  }
+  if (!parts.length) return null;
+  let total = 0;
+  for (const q of parts) total += q.length;
+  const joined = new Uint8Array(total);
+  let w = 0;
+  for (const q of parts) { joined.set(q, w); w += q.length; }
+  for (let k = 0; k + 7 < joined.length; k++) {
+    if (joined[k] === 0xff && (joined[k + 1] & 0xf6) === 0xf0) return joined.subarray(k);
+  }
+  return null;
+}
+
 /** 从实时流读 LIVE_WINDOW_S 秒音频，转写 + 翻译 */
 /** 解析 ADTS 帧头，返回帧长（含头）；不是有效帧头返回 0 */
 function adtsFrameLenOf(b: Uint8Array, off: number): number {
@@ -523,7 +578,16 @@ async function transcribeSegmentUrl(env: any, seg: Seg, srcLang: string, dstLang
 
   // HLS 分片走 CF AI（TS/AAC/MP3 容器识别好）；Groq 网关不支持 TS，useGroq=false
   const t0 = Date.now();
-  const text = (await runAsr(env, bytes, "mp3", "audio/mpeg", false)).trim();
+  let text = (await runAsr(env, bytes, "mp3", "audio/mpeg", false)).trim();
+  if (!text) {
+    // CF AI 没出字（免费额度耗尽 / 识别失败）→ 从 TS 抽 AAC 封 M4A 交给 Groq。
+    // Groq 不支持 .ts 容器，这是 HLS 台目前唯一的兜底通道。
+    const adts = extractAdtsFromTs(bytes);
+    if (adts) {
+      const m4a = wrapAdtsAsM4a(adts);
+      if (m4a) text = (await runAsr(env, m4a, "m4a", "audio/mp4", true, true)).trim();
+    }
+  }
   const asrMs = Date.now() - t0;
   if (!text) return empty;
   const t1 = Date.now();
@@ -545,12 +609,12 @@ async function transcribeSegmentUrl(env: any, seg: Seg, srcLang: string, dstLang
  *  - Groq 网关兜底：**仅对裸流（ext=mp3/m4a，live 模式）启用**——Groq 不支持 TS 容器，
  *    HLS 分片回落 Groq 必然 400。live 模式裸流 CF AI 识别率低，Groq 兜底提高成功率。
  *  所以：`useGroq` 只在 live 裸流路径传 true。 */
-async function runAsr(env: any, bytes: Uint8Array, ext = "mp3", ctype = "audio/mpeg", useGroq = false): Promise<string> {
+async function runAsr(env: any, bytes: Uint8Array, ext = "mp3", ctype = "audio/mpeg", useGroq = false, skipAi = false): Promise<string> {
   const b64 = toB64(bytes);
   const model = "whisper-large-v3-turbo";
   // 1) CF Workers AI（标准容器首选；裸流 CF AI 识别率低但先试，失败再 Groq）
   try {
-    if (env.AI) {
+    if (env.AI && !skipAi) {
       const res: any = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: b64, temperature: 0 });
       const text = (res?.text ?? "").trim();
       if (text) return text;
