@@ -7,9 +7,9 @@ CF Worker，独立于本仓库前端/后端，通过 Cloudflare 部署管理。
 - 域名：`subtitle.breezeradio.com.cn`
 - 账号：Philip.guorj@gmail.com's Account（`c5a75af4746428f8529d5cf69a4c4f41`）
 - Worker 名：`broadcast-subtitle-poc`
-- 环境变量（在 CF 控制台设置）：`DEEPSEEK_API_KEY`、`SUBTITLE_QUOTA`（KV binding）
+- 环境变量（在 CF 控制台设置）：`SILICONFLOW_API_KEY`（免费翻译主链路）、`DEEPSEEK_API_KEY`（兜底）、`SUBTITLE_QUOTA`（KV binding）；`GROQ_API_KEY` 复用 radio-pwa-edge 的 Secret
 - ASR：CF Workers AI `@cf/openai/whisper-large-v3-turbo`（音频段转写）
-- 翻译：DeepSeek API（`deepseek-chat`，temperature 0.1）
+- 翻译：主用免费 `tencent/Hunyuan-MT-7B`（硅基流动），失败兜底 DeepSeek（详见 v0.3.2）
 
 ## 源码
 
@@ -88,8 +88,21 @@ live 裸流路径有两个真 bug（HLS 路径不受影响）：
 | live MP3 直连（Radio1 NL，0xFFFB） | 被误判成 ADTS | ✅ 出字 |
 | HLS 分片（France Info） | ✅ | ✅ 中文翻译正常 |
 
-`/api/status` 里的 `version` 仍硬编码 "0.3"（本次没改，避免多推一次生产）。
+`/api/status` 里的 `version` 当时仍硬编码 "0.3"（v0.3.2 已改为 "0.3.2"）。
 复验命令：`/api/debug-live?url=<直连流>`（返回 `bytes`/`asr_text`/`asr_err`）。
+
+## v0.3.2（翻译换免费 Hunyuan-MT-7B，待部署）
+
+- 翻译主链路从付费 `deepseek-chat` 改为 **`tencent/Hunyuan-MT-7B`**（经 `https://api.siliconflow.cn/v1`，与服务端 `ai_service.py` 同款）。
+  - 提示词逐字照搬 `api_server.py::_translate_chat` 的生产实测版本：
+    `将以下文本翻译成<目标语言>：\n<文本>\n\n只返回翻译结果，不要其他内容。`
+  - 温度 0.3 / max_tokens 300 / 单请求 12s 超时；实测延迟 500~1000ms，**成本 0**。
+- 降级链：`SILICONFLOW_API_KEY`（CF Secret）→ `DEEPSEEK_API_KEY`（付费兜底，模型由已退役的 `deepseek-chat` 改为 `deepseek-flash` 并关闭 thinking）→ 返回空串，客户端显示原文。
+  - `SILICONFLOW_API_KEY` 与服务端 `.env` 的 `BR_AI_SILICONFLOW_API_KEY` 是同一把 key，需在 CF 控制台 Secrets 里补配；
+    未配时自动走 DeepSeek，不会中断字幕。
+- `/api/status` 的 `version` 从硬编码 `"0.3"` 改为 `"0.3.2"`，部署后用
+  `curl https://subtitle.breezeradio.com.cn/api/status` 确认版本生效。
+- **未改动**：ASR、缓存、额度、部署方式；仍受 README 顶部 AI binding 生命线警告约束。
 
 ## 方案 B（新闻/访谈 TOP200 全流类型字幕）
 要支持 MP3/AAC 直连流，需要新增时间窗对齐模式：

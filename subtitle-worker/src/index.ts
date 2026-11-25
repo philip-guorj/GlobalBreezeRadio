@@ -58,7 +58,7 @@ export default {
       }
     }
     if (url.pathname === "/api/status") {
-      return json({ ok: true, service: "broadcast-subtitle", version: "0.3" });
+      return json({ ok: true, service: "broadcast-subtitle", version: "0.3.2" });
     }
     if (url.pathname === "/api/probe") {
       return handleProbe(url, env);
@@ -654,40 +654,97 @@ async function runAsr(env: any, bytes: Uint8Array, ext = "mp3", ctype = "audio/m
 }
 
 const TRANSLATE_MEMO = new Map<string, string>();
+const TRANSLATE_TIMEOUT_MS = 12000;
+
+/** 目标语言 → 提示词里的语言名，与 api_server.py 的 target_lang_map 同口径。
+ *  前端 langPair() 只会给 Chinese / English，未命中时原样透传。 */
+function translateTargetName(lang: string): string {
+  const l = (lang || "").toLowerCase();
+  if (l.indexOf("zh") === 0 || l.indexOf("chinese") >= 0) return "中文";
+  if (l.indexOf("en") === 0 || l.indexOf("english") >= 0) return "English";
+  return lang;
+}
+
+/** 主链路：免费 tencent/Hunyuan-MT-7B（硅基流动托管）。
+ *  提示词与 api_server.py::_translate_chat 生产实测版本逐字一致，
+ *  避免「服务端免费、Worker 收费」两套口径。实测延迟 500~1000ms。 */
+async function hunyuanTranslate(text: string, dstLang: string, key: string): Promise<string> {
+  const prompt = `将以下文本翻译成${translateTargetName(dstLang)}：\n${text}\n\n只返回翻译结果，不要其他内容。`;
+  const resp = await fetch("https://api.siliconflow.cn/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: "tencent/Hunyuan-MT-7B",
+      temperature: 0.3,
+      max_tokens: 300,
+      messages: [{ role: "user", content: prompt }],
+    }),
+    signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
+  });
+  if (!resp.ok) {
+    throw new Error(`http ${resp.status} ${(await resp.text().catch(() => "")).slice(0, 120)}`);
+  }
+  const j: any = await resp.json();
+  return (j.choices?.[0]?.message?.content || "").trim();
+}
+
+/** 兜底：原 DeepSeek 链路（付费，仅 hunyuanmt 未配 key / 失败时触发）。 */
+async function deepseekTranslate(text: string, srcLang: string, dstLang: string, key: string): Promise<string> {
+  const resp = await fetch("https://api.deepseek.com/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      // deepseek-chat 已退役，官方名为 deepseek-flash；显式关 thinking（V4 默认开，白烧 token）
+      model: "deepseek-flash",
+      temperature: 0.1,
+      max_tokens: 300,
+      extra_body: { thinking: { type: "disabled" } },
+      messages: [
+        { role: "system", content: `You are a broadcast subtitle translator. Translate from ${srcLang} to ${dstLang}. Output ONLY the translation, no quotes, no explanations.` },
+        { role: "user", content: text },
+      ],
+    }),
+    signal: AbortSignal.timeout(TRANSLATE_TIMEOUT_MS),
+  });
+  if (!resp.ok) return "";
+  const j: any = await resp.json();
+  return (j.choices?.[0]?.message?.content || "").trim();
+}
 
 async function translate(env: any, text: string, srcLang = "English", dstLang = "Chinese"): Promise<string> {
   if (!dstLang || dstLang.toLowerCase() === srcLang.toLowerCase()) return ""; // 同语种不翻
   const memoKey = srcLang + ">" + dstLang + "|" + text;
   const memo = TRANSLATE_MEMO.get(memoKey);
   if (memo) return memo;
-  const key = env.DEEPSEEK_API_KEY as string | undefined;
-  if (!key) return "";
-  try {
-    const resp = await fetch("https://api.deepseek.com/chat/completions", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: "deepseek-chat",
-        temperature: 0.1,
-        max_tokens: 300,
-        messages: [
-          { role: "system", content: `You are a broadcast subtitle translator. Translate from ${srcLang} to ${dstLang}. Output ONLY the translation, no quotes, no explanations.` },
-          { role: "user", content: text },
-        ],
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!resp.ok) return "";
-    const j: any = await resp.json();
-    const out = (j.choices?.[0]?.message?.content || "").trim();
-    if (out) {
-      if (TRANSLATE_MEMO.size > 500) TRANSLATE_MEMO.clear();
-      TRANSLATE_MEMO.set(memoKey, out);
-    }
+  const memoize = (out: string): string => {
+    if (TRANSLATE_MEMO.size > 500) TRANSLATE_MEMO.clear();
+    TRANSLATE_MEMO.set(memoKey, out);
     return out;
-  } catch {
-    return "";
+  };
+
+  // 1) 免费 Hunyuan-MT-7B：CF Secret SILICONFLOW_API_KEY
+  //    （与服务端 BR_AI_SILICONFLOW_API_KEY 是同一把 key）
+  const sfKey = env.SILICONFLOW_API_KEY as string | undefined;
+  if (sfKey) {
+    try {
+      const out = await hunyuanTranslate(text, dstLang, sfKey);
+      if (out) return memoize(out);
+    } catch (e: any) {
+      console.error("[translate] hunyuanmt failed, fallback to deepseek:", String(e?.message || e));
+    }
   }
+
+  // 2) 原有 DeepSeek 兜底
+  const dsKey = env.DEEPSEEK_API_KEY as string | undefined;
+  if (dsKey) {
+    try {
+      const out = await deepseekTranslate(text, srcLang, dstLang, dsKey);
+      if (out) return memoize(out);
+    } catch (e: any) {
+      console.error("[translate] deepseek failed:", String(e?.message || e));
+    }
+  }
+  return "";
 }
 
 // ============================================================
