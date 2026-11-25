@@ -38,6 +38,8 @@
         shownSn: 0,
         shown: null,
         localMode: false,    // 2026-11-24：旗舰机端侧字幕（无网络/无鉴权）
+        localGotText: false, // 端侧是否已经吐出过一句真实字幕
+        localDownloading: false,
         shownAt: 0,
         lastSn: 0,
         failures: 0,
@@ -47,8 +49,29 @@
         try { return (window.t && window.t(key)) || fb; } catch (e) { return fb; }
     }
 
+    /** 字幕链路专属的轻量反馈：底部小胶囊，不遮罩、不阻断操作。
+     *  不用全局 window.showToast（index.html:216 产品决定置空：全屏弹出式通知不展示）——
+     *  若改回 showToast，会把十几处历史静默化调用一并复活。这里只影响字幕本身。
+     *  颜色沿用 .br-toast 的四色约定（success/warning/error/info），不引入新样式。 */
+    var _subToastEl = null, _subToastTimer = 0;
     function toast(msg, type, ms) {
-        if (typeof window.showToast === 'function') window.showToast(msg, type || 'info', ms || 2600);
+        if (!msg) return;
+        try {
+            var el = document.getElementById('brSubToast');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'brSubToast';
+                el.style.cssText = 'position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:16000;background:rgba(20,16,14,.9);color:#fff;padding:8px 18px;border-radius:9999px;font-size:13px;line-height:1.35;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;pointer-events:none;opacity:0;transition:opacity .18s ease;white-space:nowrap;max-width:82vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 18px rgba(0,0,0,.35);';
+                document.body.appendChild(el);
+            }
+            var ty = type || 'info';
+            el.textContent = msg;
+            // 与 .br-toast 同色：error 红 / warning 黄 / success 绿 / info 暖橙
+            el.style.color = ty === 'error' ? '#ef4444' : ty === 'warning' ? '#eab308' : ty === 'success' ? '#22c55e' : '#f0a08f';
+            el.style.opacity = '1';
+            _subToastTimer = clearTimeout(_subToastTimer);
+            _subToastTimer = setTimeout(function () { el.style.opacity = '0'; }, ms || 2600);
+        } catch (e) { /* 反馈失败不影响主流程 */ }
     }
 
     // ---------- 字幕权益：VIP 会员专属（2026-11-24 起取消独立字幕付费档）----------
@@ -362,6 +385,27 @@
         try { return !!b.isSupported(); } catch (e) { return false; }
     }
 
+
+    var _localWatchdog = null;
+    function clearLocalWatchdog() {
+        if (_localWatchdog) { clearTimeout(_localWatchdog); _localWatchdog = null; }
+    }
+    /** 端侧没真正跑起来（老 APK 的桥没有 tap / 模型加载失败 / 引擎沉默）时，
+     *  自动回落云端字幕——否则用户点了 CC 什么都不会发生，观感就是「点不动」。
+     *  armLocalWatchdog(毫秒)：到点仍没有真实字幕就切云端。 */
+    function armLocalWatchdog(ms) {
+        clearLocalWatchdog();
+        _localWatchdog = setTimeout(function () {
+            _localWatchdog = null;
+            if (!st.localMode || !st.on) return;
+            if (st.localGotText) return;
+            if (st.localDownloading) { armLocalWatchdog(60000); return; } // 模型在下载：再等一分钟
+            stopLocal(false);
+            toast(t('subtitleLocalFallback', '端侧字幕未启动，已切到云端'), 'info', 2600);
+            start();
+        }, ms);
+    }
+
     function toggleLocal() {
         if (st.localMode && st.on) {
             stopLocal(true);
@@ -383,6 +427,8 @@
         st.on = true;
         st.localMode = true;
         st.stationId = station.id;
+        st.localGotText = false;
+        st.localDownloading = false;
         _localFallbackToasted = false;
         setBtnState(true);
         stopTimers();
@@ -391,10 +437,15 @@
         // 刻意不显示任何占位文字：字幕行只留给真实字幕（用户明确要求不要占位）。
         // 模型下载有 downloading 状态自带进度提示，首次加载的几秒保持空白即可。
         hideOverlay();
-        try { localBridge().start(langOf(station), targetLangOf()); } catch (e) {
+        try {
+            localBridge().start(langOf(station), targetLangOf());
+        } catch (e) {
             toast(t('subtitleLocalFail', '端侧字幕启动失败'), 'error', 3000);
             stopLocal(false);
+            return;
         }
+        // 12s 内引擎没给任何状态（或 ready 后 15s 没出字）→ 回落云端
+        armLocalWatchdog(12000);
     }
 
     // ===== 极简播放页不在前端 → 字幕暂停（用户 2026-11-24 指定）=====
@@ -457,6 +508,7 @@
     }
 
     function stopLocal(notify) {
+        clearLocalWatchdog();
         if (_resumeTimer) { clearTimeout(_resumeTimer); _resumeTimer = null; }
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
         stopVisWatch();
@@ -496,7 +548,9 @@
         var s = (d && d.state) || '';
         if (!st.localMode) return;
         if (s === 'ready') {
+            st.localDownloading = false;
             try { if (localBridge()) localBridge().begin(); } catch (e) { /* ignore */ }
+            armLocalWatchdog(15000);   // ready 后 15s 还没出字 → 回落云端
         } else if (s === 'unsupported-lang') {
             // 原生闸门拒绝：当前模型只支持英语
             toast(t('subtitleLocalEnglishOnly', '端侧字幕目前仅支持英语电台'), 'info', 3000);
@@ -504,11 +558,14 @@
         } else if (s === 'unsupported' || s === 'error') {
             toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
             stopLocal(false);
+            // 端侧不可用 → 直接回落云端（云端链路已修复，缺字比没有强）
+            if (localSupportsStation(currentStation()) && isEntitled()) start();
         } else if (s === 'active') {
             // 渐进对齐：不动音频，字幕 10 秒内自动收敛。
             // 这里刻意不显示任何占位文字——任何浮层/提示都会盖住真实字幕位，
             // 反而让人以为字幕卡住了。字幕区保持空白直到第一句出来。
         } else if (s === 'downloading') {
+            st.localDownloading = true;
             var pct = (d && d.detail) ? (' ' + d.detail + '%') : '';
             showOverlay('', t('subtitleLocalDownloading', '端侧字幕模型下载中…') + pct);
         } else if (s === 'translate-fallback') {
@@ -522,6 +579,7 @@
 
     window._onBRLocalSubtitleOriginal = function (d) {
         if (!st.localMode || !st.on) return;
+        if (d && d.text) { st.localGotText = true; clearLocalWatchdog(); }
         // 原文放第二行（小字），译文放第一行（大字）；当前只有原文时先顶上
         st.localOrig = (d && d.text) || '';
         showOverlay(st.localTrans || '', st.localOrig);
