@@ -13,8 +13,8 @@ import org.json.JSONObject;
  * 端侧字幕 JS 桥（2026-11-24 建立，2026-11-27 起双引擎）
  *
  * 引擎二选一，JS 协议完全不变：
- *   · MoonshineSubtitleEngine —— Moonshine Streaming Tiny（~51MB，0.5s 流式出字，默认）
- *   · LocalSubtitleEngine     —— LiteRT/MediaPipe Whisper-Tiny（40MB，3s 分段，兜底）
+ * 当前只启用 LocalSubtitleEngine（LiteRT/MediaPipe Whisper-Tiny，40MB，3s 分段）。
+ * MoonshineSubtitleEngine 暂不打包（详见 newEngine 注释），代码保留待 ORT 修复后恢复。
  *
  * WebView 注入为 window.BRLocalSubtitle。前端调用：
  *   isSupported()                 → boolean（同步，本地 ABI/版本判断，零阻塞）
@@ -122,12 +122,15 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     }
 
     /**
-     * 引擎选择（2026-11-27）：Moonshine Streaming 优先，不可用时回落 LiteRT/Whisper。
-     * 只做本地 ABI/版本判断，不触发任何加载；真正的模型加载在 ensureReady 里按需进行。
+     * 引擎选择（2026-11-27 起）：只启用 LiteRT/Whisper。
+     *
+     * Moonshine 暂时下线，原因有二：
+     *   1. 它依赖的 ONNX Runtime 在暴露 SME 的 CPU 上会选到 KleidiAI SME2 内核，
+     *      真机直接 SIGILL 闪退（OPPO PLP110 / Android 17 复现，进程级 Java 拦不住）；
+     *   2. 三个 .so 压缩后仍占 8.3MB（APK 13.7MB → 22.0MB），用户要求安装包最小化。
+     * 恢复条件：换成不带 KleidiAI SME2 的 ORT 构建、并把 .so 放回 jniLibs。
      */
     private SubtitleAsrEngine newEngine(SubtitleAsrEngine.Listener listener) {
-        MoonshineSubtitleEngine moonshine = new MoonshineSubtitleEngine(appContext, listener);
-        if (moonshine.isDeviceSupported()) return moonshine;
         return new LocalSubtitleEngine(appContext, listener);
     }
 
