@@ -61,6 +61,11 @@ for (const file of files) {
     const result = await esbuild.transform(buf, {
       loader: isCss ? "css" : "js",
       minify: true,
+      // 目标锁 Chrome 79 / Safari 12：esbuild 默认按 esnext 压缩，会把
+      // top/right/bottom/left 合并成 `inset:0`（Chrome 87+），老 WebView
+      // （Android 9 的 Chrome 79）会整条声明失效 —— 极简页因此打不开。
+      // 同时把过新的 JS 语法降级，保证老设备可解析。
+      target: ["chrome79", "safari12"],
       sourcefile: rel,
     });
     if (result.errors && result.errors.length) {

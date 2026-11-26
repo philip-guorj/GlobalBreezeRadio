@@ -2139,7 +2139,7 @@
         }
         .spp.open.playing .spp-logo { animation: spp-mini-sunburst 3s ease-in-out infinite; }
         .spp-equalizer {
-            position: absolute; inset: 0; display: none;
+            position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: none;
             align-items: flex-end; justify-content: center; gap: 3px;
             background: rgba(0,0,0,0.4); border-radius: 12px; padding-bottom: 20px;
         }
@@ -4576,7 +4576,7 @@
         /* 分组输入弹窗 */
         .fg-modal-overlay {
             position: fixed;
-            inset: 0;
+            top: 0; right: 0; bottom: 0; left: 0;
             background: rgba(0, 0, 0, 0.45);
             display: flex;
             align-items: center;
@@ -4633,7 +4633,7 @@
         /* 分组成员选择弹窗（点 + / - 打开） */
         .fg-select-overlay {
             position: fixed;
-            inset: 0;
+            top: 0; right: 0; bottom: 0; left: 0;
             background: rgba(0, 0, 0, 0.45);
             z-index: 10001;
             display: flex;
@@ -5293,7 +5293,7 @@
            pointer-events:none 不影响点击。 */
         .card-ring {
             position: absolute;
-            inset: 0;
+            top: 0; right: 0; bottom: 0; left: 0;
             border: 2px solid var(--primary);
             border-radius: inherit;
             pointer-events: none;
@@ -5363,7 +5363,7 @@
         /* ===== 查看全部弹窗 ===== */
         .category-all-overlay {
             position: fixed;
-            inset: 0;
+            top: 0; right: 0; bottom: 0; left: 0;
             background: rgba(0, 0, 0, 0.5);
             z-index: 9900;
             display: flex;
@@ -6461,7 +6461,7 @@
 
         /* 自动播放：选开机电台弹层（全量收藏 + 搜索） */
         .ap-pick-overlay {
-            position: fixed; inset: 0;
+            position: fixed; top: 0; right: 0; bottom: 0; left: 0;
             background: rgba(0, 0, 0, 0.45);
             display: flex; align-items: flex-end; justify-content: center;
             z-index: 10000;
@@ -6864,7 +6864,7 @@ html.br-dark-mode .spp-logo {
    ===================================================================== */
 body.pl-open { overflow: hidden; }
 .pl-view {
-    position: fixed; inset: 0; z-index: 15000;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 15000;
     display: flex; opacity: 0; pointer-events: none;
     transition: opacity 0.32s ease;
     touch-action: none;
@@ -6910,7 +6910,7 @@ html {
    两处加固：① 去掉 preserve-3d —— 三页是平面叠放，panel 自身 rotateY 不依赖子级 3D 空间；
    ② 非当前页 visibility:hidden 硬阻断整棵子树绘制，visibility 延迟 .48s 生效，
       保证 3D 翻页动画期间旧页仍可见，收敛后彻底隐藏。 */
-.pl-panel { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s linear .48s; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
+.pl-panel { position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; visibility: hidden; pointer-events: none; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s linear .48s; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 22px calc(env(safe-area-inset-bottom, 0px) + 18px); }
 .pl-pane-on { opacity: 1; visibility: visible; pointer-events: auto; transition: transform .48s cubic-bezier(.2,.75,.2,1), opacity .48s ease, visibility 0s; }
 /* 1587：封面页底部要留出「切台源底栏 56px + 三点行 32px + 间隙」共 104px，
    并把 .pl-ctrls 用 margin-top:auto 沉到栏正上方 —— 原先它停在 426–504px，
@@ -6928,8 +6928,8 @@ html {
 .pl-flip-enter-l { opacity: 0; transform: rotateY(-19deg) translateX(-15%) scale(.93); transition: none; }
 /* 封面：调谐表盘——单色刻度环 + 台标（台标无背景无边框，播放中旋转） */
 .pl-hero { display: flex; flex-direction: column; align-items: center; width: 100%; margin-top: max(0px, calc(var(--pl-hero-anchor) - var(--pl-cover-pt) - var(--pl-dial-size) / 2)); }
-.pl-dial { position: relative; width: var(--pl-dial-size); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
-.pl-dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pl-dial { position: relative; width: var(--pl-dial-size); height: var(--pl-dial-size); aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; }
+.pl-dial-svg { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
 .pl-dial-ring { stroke: rgba(0,0,0,.28); stroke-width: 1.5; }
 /* 1400 表盘→旋钮（用户拍板方向③）：滚花+指针整组随「台在列表中的位置」旋转（transform-box 保证 SVG 中心旋转） */
 .pl-knob { transform-box: view-box; transform-origin: 50% 50%; transition: transform 500ms cubic-bezier(.18,.75,.25,1); }
@@ -6938,7 +6938,7 @@ html {
 html.br-dark-mode .pl-dial-ring { stroke: rgba(255,255,255,.22); }
 html.br-dark-mode .pl-knob-pointer { stroke: rgba(255,255,255,.9); }
 html.br-dark-mode .pl-knob-knurl { stroke: rgba(255,255,255,.32); }
-.pl-art-wrap { width: 56%; aspect-ratio: 1 / 1; border-radius: 28px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.pl-art-wrap { width: 56%; height: calc(var(--pl-dial-size) * 0.56); aspect-ratio: 1 / 1; border-radius: 28px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .pl-art { width: 100%; height: 100%; object-fit: contain; display: block; animation: plSpin 14s linear infinite; animation-play-state: paused; }
 .pl-is-playing .pl-art { animation-play-state: running; }
 @keyframes plSpin { to { transform: rotate(360deg); } }
@@ -7110,7 +7110,7 @@ html.br-dark-mode .pl-close { border-color: rgba(255,255,255,.3); }
 .pl-sim-card:active { transform: scale(.95); background: var(--gray-100); }
 html.br-dark-mode .pl-sim-card { background: var(--gray-200); border-color: rgba(255,255,255,.07); }
 html.br-dark-mode .pl-sim-card:active { background: var(--gray-300); }
-.pl-sim-box { width: 84%; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--gray-200); display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 0 auto; }
+.pl-sim-box { width: 84%; min-height: 64px; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--gray-200); display: flex; align-items: center; justify-content: center; overflow: hidden; margin: 0 auto; }
 /* 1443：相似点台卡尺寸对齐主页方卡——台标 84%→76%、卡内距 6px 5px、圆角 12px、格距 20px */
 .pl-sim-card { padding: 6px 5px; border-radius: 12px; }
 .pl-sim-box { width: 76%; }
