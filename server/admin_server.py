@@ -3625,6 +3625,9 @@ def subtitle_daily_detail(request: Request, day: str):
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            # 历史埋点 bug（user-behavior.js 误读 'br_user'）导致登录用户事件
+            # user_id 为空。对这类事件用 IP 在 user_history 里反查最近登录用户，
+            # 还原昵称；新事件带上 user_id 后走正常联表，无需兜底。
             cur.execute("""
                 SELECT e.user_id,
                        e.device_id,
@@ -3633,10 +3636,19 @@ def subtitle_daily_detail(request: Request, day: str):
                        meta::jsonb->>'localMode'   as local_mode,
                        e.target_id                  as station_id,
                        COALESCE(NULLIF(u.name, ''), NULLIF(u.email, '')) as user_name,
+                       COALESCE(NULLIF(u2.name, ''), NULLIF(u2.email, '')) as ip_user_name,
                        s.name                       as station_name,
                        e.created_at
                 FROM user_feature_events e
                 LEFT JOIN users u ON u.id::text = NULLIF(e.user_id, '')
+                LEFT JOIN LATERAL (
+                    SELECT uh.user_id FROM user_history uh
+                    WHERE NULLIF(e.user_id, '') IS NULL
+                      AND uh.ip_address = e.ip_address
+                      AND uh.user_id IS NOT NULL
+                    ORDER BY uh.played_at DESC LIMIT 1
+                ) h ON TRUE
+                LEFT JOIN users u2 ON u2.id = h.user_id
                 LEFT JOIN stations s ON s.id::text = e.target_id
                                      OR s.station_uuid::text = e.target_id
                 WHERE e.feature = 'subtitle_use'
@@ -3646,8 +3658,9 @@ def subtitle_daily_detail(request: Request, day: str):
             """, (day,))
             rows = []
             for r in cur.fetchall():
-                # 用户标识优先级：用户名称/邮箱 > 登录 ID > IP > 设备 ID > 匿名
+                # 用户标识优先级：登录用户名 > IP 反查用户名 > 登录 ID > IP > 设备 ID > 匿名
                 uid = (r.get("user_name")
+                       or r.get("ip_user_name")
                        or r.get("user_id")
                        or r.get("ip_address")
                        or r.get("device_id")

@@ -73,9 +73,18 @@
 
     function _getUserId() {
         if (typeof window.isLoggedIn === 'function' && window.isLoggedIn()) {
+            // 用户身份由 user-auth.js 统一维护：优先用它暴露的 getter，
+            // 避免硬编码 key（历史上误用 'br_user'，实际是 'brUserInfo' + 字段 userId，
+            // 导致所有登录用户事件都被记成匿名）。
             try {
-                var u = localStorage.getItem('br_user') || sessionStorage.getItem('br_user');
-                if (u) { var p = JSON.parse(u); return p.id || p.uid || ''; }
+                if (typeof window.getUserInfo === 'function') {
+                    var info = window.getUserInfo();
+                    if (info) return info.userId || info.id || info.uid || '';
+                }
+            } catch (e) {}
+            try {
+                var u = localStorage.getItem('brUserInfo') || sessionStorage.getItem('brUserInfo');
+                if (u) { var p = JSON.parse(u); return p.userId || p.id || p.uid || ''; }
             } catch (e) {}
         }
         return '';

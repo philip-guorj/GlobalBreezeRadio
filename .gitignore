@@ -6,6 +6,7 @@ package-lock.json
 logs/
 *.log
 npm-debug.log*
+.workbuddy-ai/memory/
 
 # ============ 环境变量 ============
 .env

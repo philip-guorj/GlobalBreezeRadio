@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1770 | 7.16.9 | 2026-11-26 | patch | 修复埋点用户ID读取key；字幕明细还原用户昵称 |
 | 1769 | 7.16.8 | 2026-11-25 | patch | 继续修「极简页看不到 CC 按钮」：`supportedStation()` 的 HLS 分支原本只认 `hlsRef()`（WebView hls.js）或 `nativePlayer()`（Android RadioPlayer 桥），部分 WebView/iOS 原生 HLS 两者都没有，明明在播却被判不可用 → CC 隐藏。放宽为「三者有其一即可」：hls.js / 原生桥 / 音频元素确实在播（`isPlayingNow()`）。与 1768 的当前台兜底链配套 |
 | 1768 | 7.16.7 | 2026-11-25 | patch | **永久 VIP 在极简页看不到 CC 按钮**（用户报：william8831@139.com 永久会员，极简页无 CC）：按钮显隐条件 `box.hidden = !englishStation || !(localOk || ok || st.on)` 依赖「当前台」，而字幕模块取当前台**只读** `__BR._currentPlayingStation`——冷启动恢复播放、从迷你栏进极简页时该全局可能为空，于是 `station=null → englishStation=false → 整个 plSubbox 隐藏`。改 `currentStation()` 加同源兜底链（播放中的卡片 `[data-station].playing` → `PlayerCore._findCurrentInDisplayList()` → `stations[currentStationIndex]`），与 listen-heartbeat 保持一致。沙箱待部署 |
 | 1767 | 7.16.6 | 2026-11-25 | patch | **端侧字幕没跑起来时自动回落云端**（用户报：生产 App 在 BBC Radio 4 点 CC「没反应」；同批 1766/7.16.5 已修「全局 showToast 被置空 → 字幕提示被吞」，本条补链路兜底）：`startSubtitle()` 只要原生桥 `isSupported()` 为真就走端侧，端侧引擎沉默 / 老 APK 的 PCM tap 不工作 / 模型加载失败时按设计**不显示任何占位文字**，观感仍是「点了没反应」。新增看门狗：点 CC 后 12s 内引擎无任何状态、或 ready 后 15s 没出字 → `stopLocal()` + 自动回落云端（带 toast）；端侧 error/unsupported 也从「只弹提示」改为直接回落云端；出字后立即撤掉看门狗。补 i18n `subtitleLocalFallback` zh/en。沙箱 7.16.6 已部署，生产待发放 |

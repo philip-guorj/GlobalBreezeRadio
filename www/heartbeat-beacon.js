@@ -36,11 +36,19 @@
 
     function _userId() {
         if (typeof window.isLoggedIn === 'function' && window.isLoggedIn()) {
+            // 与 js/user-behavior.js 保持一致：优先用 user-auth.js 暴露的 getter，
+            // 历史硬编码 'br_user' 与实际 'brUserInfo'/userId 不符，导致在线用户记成匿名。
             try {
-                var u = localStorage.getItem('br_user') || sessionStorage.getItem('br_user');
+                if (typeof window.getUserInfo === 'function') {
+                    var info = window.getUserInfo();
+                    if (info) return info.userId || info.id || info.uid || '';
+                }
+            } catch (e) { /* 忽略 */ }
+            try {
+                var u = localStorage.getItem('brUserInfo') || sessionStorage.getItem('brUserInfo');
                 if (u) {
                     var p = JSON.parse(u);
-                    return p.id || p.uid || '';
+                    return p.userId || p.id || p.uid || '';
                 }
             } catch (e) { /* 忽略 */ }
         }
