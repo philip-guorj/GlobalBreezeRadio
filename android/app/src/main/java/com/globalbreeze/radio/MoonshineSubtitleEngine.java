@@ -33,7 +33,7 @@ import ai.moonshine.voice.Transcriber;
  *     说话过程中就出 partial 文本；不再"攒 3 秒整段 + 推理"。
  *   · 端到端滞后约 0.5s（Whisper 版约 3s）→ 音频延后补偿从 5000ms 降到 1500ms，
  *     点 CC 后的启动静音从 5s 降到 1.5s。
- *   · 模型 ~17MB（Whisper 40MB），仍**不进 APK**：首次点 CC 时从
+ *   · 模型 ~51MB（Whisper 40MB，但流式体验完全不同），仍**不进 APK**：首次点 CC 时从
  *     BuildConfig.UPDATE_HOST/models/ 按需下载到 filesDir，之后离线可用。
  *   · 推理引擎是 ONNX Runtime（libonnxruntime.so + libmoonshine.so + libmoonshine-jni.so
  *     随 APK 分发），与 MediaPipe 互不干扰；两者二选一加载。
@@ -73,10 +73,14 @@ public class MoonshineSubtitleEngine implements SubtitleAsrEngine {
             "frontend.ort", "encoder.ort", "adapter.ort", "cross_kv.ort",
             "decoder_kv.ort", "streaming_config.json", "tokenizer.bin"
     };
-    /** 各文件字节数（2026-11-27 从 HF moonshine-models/streaming-tiny 下载的实际体积） */
+    /**
+     * 各文件字节数（2026-11-27 取自 download.moonshine.ai 官方 catalog：
+     * /model/tiny-streaming-en/quantized/，与 AAR 0.1.6 的 native 版本配套）。
+     * 作用有两个：下载进度汇总 + 识别旧版/半截文件（体积不符即重下）。
+     */
     private static final long[] MODEL_SIZES = {
-            3_416_695L, 3_034_296L, 5_250_424L, 1_267_248L,
-            4_119_980L, 509L, 251_257L
+            8_324_600L, 7_569_200L, 1_319_440L, 1_264_384L,
+            32_403_688L, 509L, 249_974L
     };
 
     private final Context appContext;
@@ -136,13 +140,55 @@ public class MoonshineSubtitleEngine implements SubtitleAsrEngine {
     @Override
     public boolean isDeviceSupported() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        boolean arm64 = false;
         String[] abis = Build.SUPPORTED_ABIS;
         if (abis != null) {
             for (String abi : abis) {
-                if ("arm64-v8a".equals(abi)) return true;
+                if ("arm64-v8a".equals(abi)) { arm64 = true; break; }
             }
         }
-        return false;
+        if (!arm64) return false;
+        if (cpuUsesSme()) {
+            // 2026-11-27 真机事故（OPPO PLP110 / Android 17 / 天玑）：CPU 暴露 SME 但
+            // 系统未启用 SME 上下文，Moonshine 内置的 ONNX Runtime 会选到 KleidiAI
+            // SME2 内核，执行 smstart/SME2 指令直接 SIGILL 闪退（进程级，Java 兜不住）。
+            // 这类设备暂时回落 Whisper（MediaPipe，无 ORT），等换掉 ORT 构建再放开。
+            Log.i(TAG, "CPU 暴露 SME（SME2 指令会 SIGILL），本机回落 Whisper 端侧字幕");
+            return false;
+        }
+        return true;
+    }
+
+    /** 读 /proc/cpuinfo 的 Features 行，判断 CPU 是否暴露 SME（结果缓存）。 */
+    private static volatile Boolean sCpuHasSme = null;
+    private static boolean cpuUsesSme() {
+        Boolean cached = sCpuHasSme;
+        if (cached != null) return cached;
+        boolean sme = false;
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.FileReader("/proc/cpuinfo"));
+            try {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (!line.startsWith("Features")) continue;
+                    String[] parts = line.split(":")[1].trim().split("\\s+");
+                    for (String f : parts) {
+                        if ("sme".equals(f) || "sme2".equals(f) || "sme2p1".equals(f)) {
+                            sme = true;
+                            break;
+                        }
+                    }
+                    if (sme) break;
+                }
+            } finally {
+                try { br.close(); } catch (Exception ignored) { }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "读取 cpuinfo 失败，按无 SME 处理: " + t.getMessage());
+        }
+        sCpuHasSme = sme;
+        return sme;
     }
 
     // ==================== 初始化 / 模型按需下载 ====================
@@ -171,6 +217,7 @@ public class MoonshineSubtitleEngine implements SubtitleAsrEngine {
                     }
                     callback.onState("initializing", "");
                     File dir = modelDir();
+                    boolean downloaded = false;
                     if (!isModelComplete(dir)) {
                         Log.i(TAG, "模型不存在或不完整，开始按需下载: " + MODEL_BASE_URL);
                         if (!downloadModel(dir)) {
@@ -178,8 +225,23 @@ public class MoonshineSubtitleEngine implements SubtitleAsrEngine {
                             callback.onState("error", "model-download-failed");
                             return;
                         }
+                        downloaded = true;
                     }
-                    buildTranscriber(dir);
+                    try {
+                        buildTranscriber(dir);
+                    } catch (Throwable loadError) {
+                        // 文件齐全但 native 加载失败（旧版残留/下载被截断/升级换模型）：
+                        // 清空重下一次，自愈而不必让用户清 App 数据。
+                        if (downloaded) throw loadError;
+                        Log.w(TAG, "模型加载失败，疑似本地文件损坏，清空后重下: " + loadError.getMessage());
+                        deleteRecursively(dir);
+                        if (!downloadModel(dir)) {
+                            callback.onError("端侧模型下载失败，请检查网络后重试");
+                            callback.onState("error", "model-download-failed");
+                            return;
+                        }
+                        buildTranscriber(dir);
+                    }
                     callback.onState("ready", "");
                 } catch (Throwable t) {
                     Log.e(TAG, "ensureReady 失败", t);
@@ -189,6 +251,15 @@ public class MoonshineSubtitleEngine implements SubtitleAsrEngine {
                 }
             }
         });
+    }
+
+    private static void deleteRecursively(File f) {
+        if (f == null || !f.exists()) return;
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) deleteRecursively(c);
+        }
+        if (!f.delete()) Log.w(TAG, "删除失败: " + f.getAbsolutePath());
     }
 
     private File modelDir() {

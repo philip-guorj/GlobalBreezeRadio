@@ -4,7 +4,7 @@
 
 两种模型：
   · whisper   —— LiteRT 单文件 whisper_tiny_30s_i8.litertlm（40MB）
-  · moonshine —— Moonshine Streaming Tiny 目录（7 个文件，约 21MB，默认引擎）
+  · moonshine —— Moonshine Streaming Tiny 目录（7 个文件，约 51MB，默认引擎）
 
 默认只写沙箱 /var/www/breezeradio-dev/models/，**绝不误写生产**；
 生产需显式 --target prod（发放时由人手动执行）。
@@ -31,13 +31,13 @@ TARGETS = {
 
 # 文件名 → 期望字节数（与 Android 侧 MoonshineSubtitleEngine.MODEL_SIZES 保持一致）
 MOONSHINE_FILES = {
-    "frontend.ort": 3_416_695,
-    "encoder.ort": 3_034_296,
-    "adapter.ort": 5_250_424,
-    "cross_kv.ort": 1_267_248,
-    "decoder_kv.ort": 4_119_980,
+    "frontend.ort": 8_324_600,
+    "encoder.ort": 7_569_200,
+    "adapter.ort": 1_319_440,
+    "cross_kv.ort": 1_264_384,
+    "decoder_kv.ort": 32_403_688,
     "streaming_config.json": 509,
-    "tokenizer.bin": 251_257,
+    "tokenizer.bin": 249_974,
 }
 
 

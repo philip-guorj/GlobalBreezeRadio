@@ -5,7 +5,7 @@ package com.globalbreeze.radio;
  *
  * 存在两套实现，按设备/模型可用性二选一，上层 LocalSubtitleBridge 不感知差异：
  *   · LocalSubtitleEngine  —— LiteRT/MediaPipe Whisper-Tiny（40MB，3 秒分段）
- *   · MoonshineSubtitleEngine —— Moonshine Streaming Tiny（17MB，0.5s 流式增量）
+ *   · MoonshineSubtitleEngine —— Moonshine Streaming Tiny（~51MB，0.5s 流式增量）
  *
  * 两者对外契约完全一致：状态机（initializing/downloading/ready/active/…）、
  * 原文回调（onOriginal）、译文回调（onTranslated）、错误回调（onError）。

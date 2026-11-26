@@ -95,7 +95,7 @@ python deploy_all.py
 发生产前必须先把模型传到生产静态目录，否则字幕会报「模型下载失败」：
 
 ```bash
-# Moonshine Streaming Tiny（当前默认引擎，7 个文件 ~17MB）
+# Moonshine Streaming Tiny（当前默认引擎，7 个文件 ~51MB）
 python3 scripts/upload_litert_model.py --model moonshine --target prod
 # Whisper-Tiny 兜底引擎（40MB，仅在需要保留旧引擎时）
 python3 scripts/upload_litert_model.py --model whisper --target prod

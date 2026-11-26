@@ -292,7 +292,7 @@ subtitle-worker/.wrangler/
 models/*.litertlm
 models/*.tflite
 models/*.tmp
-# Moonshine Streaming Tiny（2026-11-27）：7 个文件约 21MB，同样由
+# Moonshine Streaming Tiny（2026-11-27）：7 个文件约 51MB，同样由
 # scripts/upload_litert_model.py --model moonshine 上传，不入 git。
 models/moonshine-streaming-tiny/
 # 本地诊断工具（Google platform-tools / MediaPipe AAR 解包），非项目源码

@@ -13,7 +13,7 @@ import org.json.JSONObject;
  * 端侧字幕 JS 桥（2026-11-24 建立，2026-11-27 起双引擎）
  *
  * 引擎二选一，JS 协议完全不变：
- *   · MoonshineSubtitleEngine —— Moonshine Streaming Tiny（~17MB，0.5s 流式出字，默认）
+ *   · MoonshineSubtitleEngine —— Moonshine Streaming Tiny（~51MB，0.5s 流式出字，默认）
  *   · LocalSubtitleEngine     —— LiteRT/MediaPipe Whisper-Tiny（40MB，3s 分段，兜底）
  *
  * WebView 注入为 window.BRLocalSubtitle。前端调用：
