@@ -46,6 +46,14 @@
 }
 -keep class com.globalbreeze.radio.LocalSubtitleBridge { *; }
 -keep class com.globalbreeze.radio.LocalSubtitleEngine { *; }
+-keep class com.globalbreeze.radio.MoonshineSubtitleEngine { *; }
+
+# ===== 端侧字幕 Moonshine + ONNX Runtime（2026-11-27）=====
+# JNI 按 "Java_ai_moonshine_voice_JNI_*" 名字绑定 native 方法，R8 改名会
+# UnsatisfiedLinkError；Transcript/TranscriptLine 等由 native 侧 NewObject 构造，
+# 也必须保留类名与字段。整包保留（~10 个类，体积影响可忽略）。
+-keep class ai.moonshine.voice.** { *; }
+-dontwarn ai.moonshine.voice.**
 
 # 保护通过 RemoteViews（反射）引用的资源
 -keep class com.globalbreeze.radio.R$drawable { *; }

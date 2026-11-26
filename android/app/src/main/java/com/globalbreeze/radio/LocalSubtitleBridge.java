@@ -10,7 +10,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * 端侧字幕 JS 桥（LiteRT / MediaPipe 版，2026-11-24）
+ * 端侧字幕 JS 桥（2026-11-24 建立，2026-11-27 起双引擎）
+ *
+ * 引擎二选一，JS 协议完全不变：
+ *   · MoonshineSubtitleEngine —— Moonshine Streaming Tiny（~17MB，0.5s 流式出字，默认）
+ *   · LocalSubtitleEngine     —— LiteRT/MediaPipe Whisper-Tiny（40MB，3s 分段，兜底）
  *
  * WebView 注入为 window.BRLocalSubtitle。前端调用：
  *   isSupported()                 → boolean（同步，本地 ABI/版本判断，零阻塞）
@@ -26,15 +30,23 @@ import org.json.JSONObject;
  *   window._onBRLocalSubtitleError(json)    {message}
  *
  * 同时作为 LocalSubtitleProcessor.PcmSink：把 tap 到的 16bit PCM 归一化成
- * float[-1,1] 喂给 LiteRT AudioTranscriber（该 API 只接受 float[]）。
+ * float[-1,1] 喂给当前引擎（占位接口见 SubtitleAsrEngine.onPcm）。
  */
 public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
 
     private static final String TAG = "LocalSubtitleBridge";
 
+    /** 能力探测用的空回调（真正回调在 getEngine 里绑定到 WebView） */
+    private static final SubtitleAsrEngine.Listener NOOP_LISTENER = new SubtitleAsrEngine.Listener() {
+        @Override public void onState(String state, String detail) {}
+        @Override public void onOriginal(String text, boolean isFinal) {}
+        @Override public void onTranslated(String text) {}
+        @Override public void onError(String message) {}
+    };
+
     private final WebView webView;
     private final Context appContext;
-    private LocalSubtitleEngine engine;
+    private volatile SubtitleAsrEngine engine;
     private volatile String state = "idle";
     /** 端侧能力探测结果：后台线程算一次，主线程只读（@JavascriptInterface 跑在 UI 线程） */
     private volatile Boolean localSupportedCache = null;
@@ -57,13 +69,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
                 boolean ok = false;
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        LocalSubtitleEngine probe = new LocalSubtitleEngine(appContext,
-                                new LocalSubtitleEngine.Callback() {
-                                    @Override public void onState(String s, String detail) {}
-                                    @Override public void onOriginal(String text, boolean isFinal) {}
-                                    @Override public void onTranslated(String text) {}
-                                    @Override public void onError(String message) {}
-                                });
+                        SubtitleAsrEngine probe = newEngine(NOOP_LISTENER);
                         try {
                             ok = probe.isDeviceSupported();
                         } finally {
@@ -74,7 +80,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
                     Log.w(TAG, "probeSupportAsync: " + t.getMessage());
                 }
                 localSupportedCache = ok;
-                Log.d(TAG, "端侧字幕能力探测完成(LiteRT): " + ok);
+                Log.d(TAG, "端侧字幕能力探测完成: " + ok);
             }
         }, "br-subtitle-probe").start();
     }
@@ -86,8 +92,8 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
 
     /**
      * 后台预加载端侧字幕模型（App 启动后由 MainActivity 调用）。
-     * 模型已在本地时省掉用户点 CC 后约 5 秒的加载等待；
-     * 未下载则不动（不替用户决定下载 40MB）。
+     * 模型已在本地时省掉用户点 CC 后的加载等待；
+     * 未下载则不动（不替用户决定下载几十 MB）。
      */
     public void preload() {
         // 探测可能在另一个线程还没跑完（cache 为 null）。这里不依赖它：
@@ -106,7 +112,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
                         Log.i(TAG, "预加载跳过：设备不支持端侧字幕");
                         return;
                     }
-                    LocalSubtitleEngine e = getEngine();
+                    SubtitleAsrEngine e = getEngine();
                     if (e != null) e.preload();
                 } catch (Throwable t) {
                     Log.w(TAG, "preload: " + t.getMessage());
@@ -115,9 +121,19 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
         }, "br-subtitle-preload").start();
     }
 
-    private LocalSubtitleEngine getEngine() {
+    /**
+     * 引擎选择（2026-11-27）：Moonshine Streaming 优先，不可用时回落 LiteRT/Whisper。
+     * 只做本地 ABI/版本判断，不触发任何加载；真正的模型加载在 ensureReady 里按需进行。
+     */
+    private SubtitleAsrEngine newEngine(SubtitleAsrEngine.Listener listener) {
+        MoonshineSubtitleEngine moonshine = new MoonshineSubtitleEngine(appContext, listener);
+        if (moonshine.isDeviceSupported()) return moonshine;
+        return new LocalSubtitleEngine(appContext, listener);
+    }
+
+    private synchronized SubtitleAsrEngine getEngine() {
         if (engine == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            engine = new LocalSubtitleEngine(appContext, new LocalSubtitleEngine.Callback() {
+            engine = newEngine(new SubtitleAsrEngine.Listener() {
                 @Override
                 public void onState(String s, String detail) {
                     state = s;
@@ -148,7 +164,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     // ==================== PcmSink ====================
     @Override
     public void onPcm(short[] pcm, int offset, int length) {
-        LocalSubtitleEngine e = engine;
+        SubtitleAsrEngine e = engine;
         if (e == null) return;
         // short[] → float[-1,1]（AudioTranscriber.transcribe 只接受 float[]）
         // 注意：本方法跑在 ExoPlayer 音频渲染线程，只做转换 + 非阻塞入队。
@@ -175,7 +191,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
             return;
         }
         try {
-            LocalSubtitleEngine e = getEngine();
+            SubtitleAsrEngine e = getEngine();
             if (e == null) {
                 emit("_onBRLocalSubtitleState", kv("state", "unsupported", "detail", "no-engine"));
                 return;
@@ -192,7 +208,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     public void begin() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
-            LocalSubtitleEngine e = getEngine();
+            SubtitleAsrEngine e = getEngine();
             if (e != null) e.start();
         } catch (Throwable t) {
             Log.e(TAG, "begin: " + t.getMessage());
@@ -202,7 +218,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     @JavascriptInterface
     public void stop() {
         try {
-            LocalSubtitleEngine e = engine;
+            SubtitleAsrEngine e = engine;
             if (e != null) e.stop();
         } catch (Throwable t) {
             Log.w(TAG, "stop: " + t.getMessage());
@@ -226,7 +242,7 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
      */
     public void onStationChanged() {
         try {
-            LocalSubtitleEngine e = engine;
+            SubtitleAsrEngine e = engine;
             if (e != null) e.onStationChanged();
         } catch (Throwable t) {
             Log.w(TAG, "onStationChanged: " + t.getMessage());
@@ -234,9 +250,9 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     }
 
     /** 页面退出彻底释放 */
-    public void release() {
+    public synchronized void release() {
         try {
-            LocalSubtitleEngine e = engine;
+            SubtitleAsrEngine e = engine;
             if (e != null) e.release();
         } catch (Throwable ignored) {}
         engine = null;

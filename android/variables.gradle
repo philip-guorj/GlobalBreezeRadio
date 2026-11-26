@@ -1,5 +1,7 @@
 ext {
-    minSdkVersion = 24
+    // 26（Android 8.0）：Moonshine 端侧流式 ASR 的下限。
+    // 2026-11-27 从 24 提升，放弃 Android 7.x（用户已确认）。
+    minSdkVersion = 26
     compileSdkVersion = 36
     targetSdkVersion = 36
     androidxActivityVersion = '1.8.0'

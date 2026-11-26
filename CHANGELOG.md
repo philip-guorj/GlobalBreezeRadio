@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1772 | 7.17.0 | 2026-11-27 | minor | 端侧字幕换 Moonshine 流式识别：边说边出字，首字约 1.5s、稳态滞后 <1s；音频延后补偿 5s→1.5s |
 | 1771 | 7.16.10 | 2026-11-26 | patch | 收听明细听众列改昵称优先并加IP城市 |
 | 1770 | 7.16.9 | 2026-11-26 | patch | 修复埋点用户ID读取key；字幕明细还原用户昵称 |
 | 1769 | 7.16.8 | 2026-11-25 | patch | 继续修「极简页看不到 CC 按钮」：`supportedStation()` 的 HLS 分支原本只认 `hlsRef()`（WebView hls.js）或 `nativePlayer()`（Android RadioPlayer 桥），部分 WebView/iOS 原生 HLS 两者都没有，明明在播却被判不可用 → CC 隐藏。放宽为「三者有其一即可」：hls.js / 原生桥 / 音频元素确实在播（`isPlayingNow()`）。与 1768 的当前台兜底链配套 |

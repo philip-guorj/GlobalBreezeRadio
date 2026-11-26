@@ -49,13 +49,40 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
      */
     public static final int DELAY_MS = 5000;
 
+    /**
+     * 当前生效的延后时长（2026-11-27 起按引擎动态设置）。
+     *
+     * 【为什么需要可变】延迟量必须 ≥ ASR 的端到端滞后，否则字幕会比声音晚：
+     *   · Whisper-Tiny（3 秒整段 + 推理）≈ 3.5s → 需 5000ms 留余量
+     *   · Moonshine Streaming（100ms 块 + 0.5s 更新 + 推理）≈ 0.7s → 只需 ~1500ms
+     * 固定 5000 会让 Moonshine 白白多静音 3.5 秒（体验倒退），
+     * 固定 1500 又会让 Whisper 字幕滞后 2 秒。故由引擎在 start() 前设定。
+     *
+     * 默认取 {@link #DELAY_MS}，保证未显式设置时行为与历史一致。
+     */
+    private volatile int delayMs = DELAY_MS;
+
     private static final DelayAudioProcessor INSTANCE = new DelayAudioProcessor();
     public static DelayAudioProcessor getInstance() { return INSTANCE; }
+
+    /** 设置当前延后时长（毫秒）。会重置缓冲，需在 setEnabled(true) 前后立即调用。 */
+    public void setDelayMs(int ms) {
+        int next = Math.max(0, ms);
+        if (this.delayMs == next) return;
+        this.delayMs = next;
+        synchronized (this) { resetBuffer(); }
+    }
+
+    public int getDelayMs() { return delayMs; }
 
     private volatile boolean enabled = false;
 
     private byte[] ring = new byte[0];
     private int capacity = 0;
+    /** onConfigure 算出的每秒字节数，用于 delayMs 运行时变化后重算 capacity */
+    private int bytesPerSecond = 0;
+    /** capacity 是按哪个 delayMs 算出来的（变化时需重建 ring） */
+    private int capacityDelayMs = -1;
     private int readPos = 0;
     private int writePos = 0;
     private int fill = 0;
@@ -101,7 +128,9 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
         }
         int bytesPerSecond = inputAudioFormat.sampleRate
                 * inputAudioFormat.channelCount * bytesPerSample;
-        capacity = (int) ((long) bytesPerSecond * DELAY_MS / 1000L);
+        this.bytesPerSecond = bytesPerSecond;
+        capacity = (int) ((long) bytesPerSecond * delayMs / 1000L);
+        capacityDelayMs = delayMs;
         ring = new byte[capacity];
         synchronized (this) { resetBuffer(); }
         return inputAudioFormat;
@@ -128,6 +157,12 @@ public class DelayAudioProcessor extends BaseAudioProcessor {
         }
 
         synchronized (this) {
+            // delayMs 在运行时可被引擎切换（Whisper 5000 ↔ Moonshine 1500）：
+            // capacity 是按旧时长算的就地重建，避免延时链时序错乱。
+            if (bytesPerSecond > 0 && capacityDelayMs != delayMs) {
+                capacity = (int) ((long) bytesPerSecond * delayMs / 1000L);
+                capacityDelayMs = delayMs;
+            }
             if (ring.length != capacity) {
                 ring = new byte[capacity];
                 resetBuffer();

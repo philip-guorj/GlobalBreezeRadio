@@ -8,17 +8,11 @@ import com.google.mediapipe.tasks.audio.audiotranscriber.AudioTranscriber;
 import com.google.mediapipe.tasks.audio.audiotranscriber.AudioTranscriberResult;
 import com.google.mediapipe.tasks.core.BaseOptions;
 
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -46,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 已知限制（MVP）：Whisper-Tiny 为固定 30 秒窗口 + 默认英语，中文台与首字延迟
  * 待后续换 Qwen3-ASR-0.6B 解决；本版目标是验证「无 AICore 机型能出字幕」。
  */
-public class LocalSubtitleEngine {
+public class LocalSubtitleEngine implements SubtitleAsrEngine {
 
     private static final String TAG = "LocalSubtitleEngine";
 
@@ -93,19 +87,9 @@ public class LocalSubtitleEngine {
      */
     private static final int MAX_ORIG_CHARS = 400;
     private static final int PCM_QUEUE_CAPACITY = 128;   // 每块 200ms → 约 25s 缓冲
-    private static final int TRANSLATE_CONNECT_TIMEOUT_MS = 6000;
-    private static final int TRANSLATE_READ_TIMEOUT_MS = 12000;
-    private static final String TRANSLATE_API = "/api/v2/translate";
-
-    public interface Callback {
-        void onState(String state, String detail);
-        void onOriginal(String text, boolean isFinal);
-        void onTranslated(String text);
-        void onError(String message);
-    }
 
     private final Context appContext;
-    private final Callback callback;
+    private final SubtitleAsrEngine.Listener callback;
     private final ExecutorService initExecutor = singleThread("br-lite-init");
     private final ExecutorService asrExecutor = singleThread("br-lite-asr");
     private final ExecutorService translateExecutor = singleThread("br-lite-trans");
@@ -163,7 +147,7 @@ public class LocalSubtitleEngine {
     /** 翻译降级只提示一次，避免每段刷屏 */
     private volatile boolean fallbackNotified = false;
 
-    public LocalSubtitleEngine(Context context, Callback callback) {
+    public LocalSubtitleEngine(Context context, SubtitleAsrEngine.Listener callback) {
         this.appContext = context.getApplicationContext();
         this.callback = callback;
     }
@@ -339,7 +323,9 @@ public class LocalSubtitleEngine {
         sessionGen.incrementAndGet();
         // 【顺序关键】先开音频延时（攒 DELAY_MS 缓冲），再开 tap。
         // tap 在延时之前 → 拿到的音频比耳朵听到的早 DELAY_MS，字幕才能与声音同步出现。
-        // 只有需要"真同步"（DELAY_MS>0）才压后音频；=0 时完全不碰音频，立刻出声
+        // 只有需要"真同步"（DELAY_MS>0）才压后音频；=0 时完全不碰音频，立刻出声。
+        // 显式回设 5000：若上一次是 Moonshine（1500ms），切回本引擎必须恢复正确延时。
+        DelayAudioProcessor.getInstance().setDelayMs(DelayAudioProcessor.DELAY_MS);
         DelayAudioProcessor.getInstance().setEnabled(DelayAudioProcessor.DELAY_MS > 0);
         // 打开音频渲染链上的 PCM 旁路（7.7.x 旧版从未调用，tap 一直是关的）
         LocalSubtitleProcessor.getInstance().setEnabled(true);
@@ -558,7 +544,7 @@ public class LocalSubtitleEngine {
         //   = now - segTapStart - DELAY_MS
         // 调大 DELAY_MS 会让这个值变小（字幕显得更早），代价是启动静音变长。
         final long now = System.currentTimeMillis();
-        final long audioDelay = DelayAudioProcessor.DELAY_MS;
+        final long audioDelay = DelayAudioProcessor.getInstance().getDelayMs();
         final long displayAt = segTapStart > 0
                 ? Math.max(now, segTapStart + audioDelay)
                 : now;
@@ -766,58 +752,15 @@ public class LocalSubtitleEngine {
         final int gen = sessionGen.get();
         translateExecutor.execute(new Runnable() {
             @Override public void run() {
-                String translated = null;
-                String usedProvider = "";
-                HttpURLConnection conn = null;
-                try {
-                    JSONObject body = new JSONObject();
-                    body.put("text", text);
-                    // 用 ASR 实际输出语言，而不是电台标记语言（见 ASR_OUTPUT_LANG 注释）
-                    body.put("source_lang", ASR_OUTPUT_LANG != null ? ASR_OUTPUT_LANG : srcLang);
-                    body.put("target_lang", dstLang);
-                    body.put("mode", "translate");
-                    URL url = new URL(BuildConfig.UPDATE_HOST + TRANSLATE_API);
-                    conn = (HttpURLConnection) url.openConnection();
-                    conn.setRequestMethod("POST");
-                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-                    conn.setConnectTimeout(TRANSLATE_CONNECT_TIMEOUT_MS);
-                    conn.setReadTimeout(TRANSLATE_READ_TIMEOUT_MS);
-                    conn.setDoOutput(true);
-                    OutputStream os = conn.getOutputStream();
-                    try {
-                        os.write(body.toString().getBytes(StandardCharsets.UTF_8));
-                        os.flush();
-                    } finally {
-                        try { os.close(); } catch (Exception ignored) { }
-                    }
-                    int code = conn.getResponseCode();
-                    if (code == HttpURLConnection.HTTP_OK) {
-                        BufferedReader br = new BufferedReader(new InputStreamReader(
-                                conn.getInputStream(), StandardCharsets.UTF_8));
-                        StringBuilder sb = new StringBuilder();
-                        String line;
-                        while ((line = br.readLine()) != null) sb.append(line);
-                        br.close();
-                        JSONObject resp = new JSONObject(sb.toString());
-                        translated = resp.optString("translation", "");
-                        usedProvider = resp.optString("provider", "");
-                        if (translated != null && translated.trim().isEmpty()) translated = null;
-                    } else {
-                        Log.w(TAG, "翻译 HTTP " + code + " → 端侧降级");
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "翻译失败(" + e.getMessage() + ") → 端侧降级");
-                } finally {
-                    if (conn != null) conn.disconnect();
-                }
-
-                if (translated != null && !translated.trim().isEmpty()) {
+                // 用 ASR 实际输出语言，而不是电台标记语言（见 ASR_OUTPUT_LANG 注释）
+                String translated = SubtitleTranslator.translate(
+                        text, ASR_OUTPUT_LANG != null ? ASR_OUTPUT_LANG : srcLang, dstLang);
+                if (translated != null) {
                     if (sessionGen.get() != gen) {
                         Log.i(TAG, "换台/停播，丢弃旧台译文: " + translated);
                         return;
                     }
-                    Log.i(TAG, "翻译成功 provider=" + usedProvider + ": " + translated);
-                    callback.onTranslated(translated.trim());
+                    callback.onTranslated(translated);
                 } else {
                     // 端侧兜底：云端全挂时直接把原文顶到主行，字幕不中断
                     if (sessionGen.get() != gen) return;   // 旧台的降级兜底也不要了
