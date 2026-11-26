@@ -547,7 +547,9 @@
       d.records.forEach(function(r){
         h += '<tr><td>' + esc(r.played_at) + '</td>'
           + '<td title="' + esc(r.station + (r.country ? ' · ' + r.country : '')) + '">' + esc(r.station) + '</td>'
-          + '<td title="' + esc(r.who) + '">' + esc(r.who) + '</td>'
+          + '<td title="' + esc(r.who) + (r.city ? ' · ' + esc(r.city) : '') + '">' + esc(r.who)
+          + (r.city ? '<div style="color:#888;font-size:11px;margin-top:2px">' + esc(r.city) + '</div>' : '')
+          + '</td>'
           + '<td><span class="hd-tag ' + (r.kind === 'login' ? 'login' : 'anon') + '">'
           + (r.kind === 'login' ? '登录' : '匿名') + '</span></td>'
           + '<td>' + fmtDur(r.duration) + '</td>'

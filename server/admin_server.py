@@ -955,6 +955,66 @@ def get_listening_hourly(range_key: str = "last24h") -> dict:
         conn.close()
 
 
+# IP → 城市显示名（批量查询 + 内存缓存，供收听明细「听众」列展示）
+# 复用 ip-api.com 免费 batch 端点（100/批，45 req/min），与 country_lang_map 同服务。
+# GeoLite2-City.mmdb 实测城市/subdivision 全空，只有国家，故改用 ip-api。
+_city_cache: dict = {}  # {ip: (label|None, ts)}
+CITY_CACHE_TTL = 3600
+CITY_BATCH_URL = "http://ip-api.com/batch?lang=zh-CN&fields=status,country,regionName,city,query"
+
+
+def lookup_cities(ips) -> dict:
+    """批量把 IP 解析成城市显示名：城市 > 省 > 国家；取不到则忽略。
+
+    内存缓存 1 小时；私网/空 IP 跳过。查询失败不影响主流程（返回已缓存部分）。
+    """
+    now = time.time()
+    result = {}
+    pending = []
+    seen = set()
+    private_prefixes = ("127.", "10.", "172.16.", "192.168.", "::1", "0.")
+    for ip in ips or []:
+        if not ip or ip in seen:
+            continue
+        seen.add(ip)
+        if ip.startswith(private_prefixes):
+            continue
+        if ip in _city_cache:
+            label, ts = _city_cache[ip]
+            if now - ts < CITY_CACHE_TTL:
+                if label:
+                    result[ip] = label
+                continue
+        pending.append(ip)
+
+    for i in range(0, len(pending), 100):
+        batch = pending[i:i + 100]
+        try:
+            resp = httpx.post(CITY_BATCH_URL, json=batch, timeout=10.0)
+            if resp.status_code != 200:
+                logger.warning("city batch HTTP %d", resp.status_code)
+                continue
+            items = resp.json()
+            returned = set()
+            for item in items:
+                q = item.get("query")
+                if not q:
+                    continue
+                returned.add(q)
+                label = (item.get("city") or item.get("regionName")
+                         or item.get("country") or "")
+                _city_cache[q] = (label or None, now)
+                if label:
+                    result[q] = label
+            # 接口未返回的 IP 也缓存空值，避免每次都重试
+            for ip in batch:
+                if ip not in returned:
+                    _city_cache[ip] = (None, now)
+        except Exception as e:
+            logger.warning("city batch error: %s", e)
+    return result
+
+
 def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> dict:
     """某一小时的收听明细（仪表盘点柱子下钻）。
 
@@ -983,7 +1043,9 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                           MAX(uh.client) AS client,
                           MAX(uh.client_version) AS client_version,
                           MAX(uh.source) AS source,
-                          MAX(COALESCE(u.email, NULLIF(uh.nickname, ''), 'user#' || uh.user_id::text)) AS who
+                          MAX(COALESCE(NULLIF(u.name, ''), NULLIF(uh.nickname, ''),
+                                       NULLIF(u.email, ''), 'user#' || uh.user_id::text)) AS who,
+                          MAX(COALESCE(uh.ip_address, '')) AS ip
                      FROM user_history uh
                      LEFT JOIN users u ON u.id = uh.user_id
                     WHERE uh.played_at >= %s AND uh.played_at < %s
@@ -999,7 +1061,8 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                        MAX(lal.client) AS client,
                        MAX(lal.client_version) AS client_version,
                        MAX(lal.source) AS source,
-                       MAX(COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—')) AS who
+                       MAX(COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—')) AS who,
+                       MAX(COALESCE(lal.ip_address, '')) AS ip
                   FROM listening_anon_log lal
                  WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
                    AND lal.client IS DISTINCT FROM 'idle-farm'
@@ -1017,7 +1080,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             from collections import defaultdict
             scope_station = defaultdict(list)
             for r in raw:
-                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
+                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who, ip = r
                 scope_station[(kind, scope_key, station_id)].append(r)
             capped_rows = []
             for key, rows in scope_station.items():
@@ -1033,7 +1096,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             # 聚合：kind -> (listens, seconds, people)
             agg = {"login": [0, 0, set()], "anon": [0, 0, set()]}
             for r in capped_rows:
-                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
+                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who, ip = r
                 duration = int(duration or 0)
                 if kind == "login":
                     agg["login"][0] += 1
@@ -1075,12 +1138,14 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             capped_sorted = sorted(capped_rows, key=lambda r: r[5] or 0, reverse=True)
             records = []
             for r in capped_sorted[:limit]:
-                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who = r
+                kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who, ip = r
                 records.append({
                     "played_at": played_at.strftime("%H:%M:%S") if played_at else "",
                     "duration": int(duration or 0),
                     "kind": kind,
                     "who": who or "—",
+                    "ip": ip or "",
+                    "city": "",
                     "station_id": station_id,
                     "station": f"#{station_id}",  # 占位，下面 JOIN 补真名
                     "country": "",
@@ -1101,6 +1166,10 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                     nm, cty = smap.get(rec["station_id"], (None, ""))
                     rec["station"] = nm or "（已删除）"
                     rec["country"] = cty or ""
+                # IP → 城市（一次批量查询，避免 N+1；失败不影响明细）
+                city_map = lookup_cities([rec["ip"] for rec in records])
+                for rec in records:
+                    rec["city"] = city_map.get(rec["ip"], "")
 
         total = u + a
         return {
