@@ -89,6 +89,22 @@ python deploy_all.py
 
 ---
 
+## 四点五、端侧字幕模型（发放前必做）
+
+端侧字幕模型**不进 APK**，App 首次点 CC 时从 `UPDATE_HOST/models/` 按需下载。
+发生产前必须先把模型传到生产静态目录，否则字幕会报「模型下载失败」：
+
+```bash
+# Moonshine Streaming Tiny（当前默认引擎，7 个文件 ~17MB）
+python3 scripts/upload_litert_model.py --model moonshine --target prod
+# Whisper-Tiny 兜底引擎（40MB，仅在需要保留旧引擎时）
+python3 scripts/upload_litert_model.py --model whisper --target prod
+```
+
+脚本默认只写沙箱；`--target prod` 必须显式指定（脚本内置路径强校验 + md5/HTTP 双校验）。
+
+---
+
 ## 五、常见翻车点
 
 ```
