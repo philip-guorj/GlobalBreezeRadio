@@ -122,15 +122,22 @@ public class LocalSubtitleBridge implements LocalSubtitleProcessor.PcmSink {
     }
 
     /**
-     * 引擎选择（2026-11-27 起）：只启用 LiteRT/Whisper。
+     * 引擎选择（2026-11-27）：Moonshine 流式优先，LiteRT/Whisper 兜底。
      *
-     * Moonshine 暂时下线，原因有二：
-     *   1. 它依赖的 ONNX Runtime 在暴露 SME 的 CPU 上会选到 KleidiAI SME2 内核，
-     *      真机直接 SIGILL 闪退（OPPO PLP110 / Android 17 复现，进程级 Java 拦不住）；
-     *   2. 三个 .so 压缩后仍占 8.3MB（APK 13.7MB → 22.0MB），用户要求安装包最小化。
-     * 恢复条件：换成不带 KleidiAI SME2 的 ORT 构建、并把 .so 放回 jniLibs。
+     * MoonshineSubtitleEngine.isDeviceSupported() 内置 SME 门控：
+     *   · 暴露 SME/SME2 的 CPU（真机复现：OPPO PLP110 / Android 17 天玑）会直接返回
+     *     false → 本方法回落 LocalSubtitleEngine（Whisper），避免 ORT KleidiAI SME2 内核
+     *     SIGILL 闪退（进程级，Java 拦不住）；
+     *   · 其余机型走 Moonshine（首字 ~1.5s、边说边出字）。
+     * 待换掉带 KleidiAI SME2 的 ORT 构建后，可去掉该门控让全机型用 Moonshine。
      */
     private SubtitleAsrEngine newEngine(SubtitleAsrEngine.Listener listener) {
+        MoonshineSubtitleEngine moonshine = new MoonshineSubtitleEngine(appContext, listener);
+        if (moonshine.isDeviceSupported()) {
+            Log.i(TAG, "引擎选择: Moonshine 流式");
+            return moonshine;
+        }
+        Log.i(TAG, "引擎选择: 回落 LiteRT/Whisper（本机不满足 Moonshine 条件）");
         return new LocalSubtitleEngine(appContext, listener);
     }
 
