@@ -727,7 +727,7 @@ def get_analytics(period="7d"):
         # 字幕使用摘要卡片
         cur.execute(f"""
             SELECT COUNT(*) as events,
-                   COUNT(DISTINCT user_id) as users,
+                   COUNT(DISTINCT COALESCE(NULLIF(user_id, ''), NULLIF(device_id, ''), ip_address)) as users,
                    COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_seconds
             FROM user_feature_events
             WHERE feature = 'subtitle_use'
@@ -3626,34 +3626,48 @@ def subtitle_daily_detail(request: Request, day: str):
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT user_id,
-                       device_id,
+                SELECT e.user_id,
+                       e.device_id,
+                       e.ip_address,
                        meta::jsonb->>'durationSec'  as duration_sec,
                        meta::jsonb->>'localMode'   as local_mode,
-                       target_id                    as station_id,
-                       created_at
-                FROM user_feature_events
-                WHERE feature = 'subtitle_use'
-                  AND DATE(created_at) = %s::date
-                ORDER BY (meta::jsonb->>'durationSec')::int DESC
+                       e.target_id                  as station_id,
+                       COALESCE(NULLIF(u.name, ''), NULLIF(u.email, '')) as user_name,
+                       s.name                       as station_name,
+                       e.created_at
+                FROM user_feature_events e
+                LEFT JOIN users u ON u.id::text = NULLIF(e.user_id, '')
+                LEFT JOIN stations s ON s.id::text = e.target_id
+                                     OR s.station_uuid::text = e.target_id
+                WHERE e.feature = 'subtitle_use'
+                  AND DATE(e.created_at) = %s::date
+                ORDER BY (e.meta::jsonb->>'durationSec')::int DESC
                 LIMIT 200
             """, (day,))
             rows = []
             for r in cur.fetchall():
-                uid = r.get("user_id") or r.get("device_id") or "匿名"
+                # 用户标识优先级：用户名称/邮箱 > 登录 ID > IP > 设备 ID > 匿名
+                uid = (r.get("user_name")
+                       or r.get("user_id")
+                       or r.get("ip_address")
+                       or r.get("device_id")
+                       or "匿名")
                 dur_s = int(r.get("duration_sec") or 0)
+                stations_label = r.get("station_name") or r.get("station_id") or "—"
                 rows.append({
                     "user": uid,
+                    "ip": r.get("ip_address") or "",
                     "duration_min": round(dur_s / 60, 1),
                     "duration_sec": dur_s,
                     "local_mode": r.get("local_mode") == "true",
+                    "station": stations_label,
                     "station_id": r.get("station_id") or "",
                     "time": str(r.get("created_at", ""))[:16],
                 })
             # 该天汇总
             cur.execute("""
                 SELECT COUNT(*) as events,
-                       COUNT(DISTINCT user_id) as users,
+                       COUNT(DISTINCT COALESCE(NULLIF(user_id, ''), NULLIF(device_id, ''), ip_address)) as users,
                        COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_sec
                 FROM user_feature_events
                 WHERE feature = 'subtitle_use' AND DATE(created_at) = %s::date

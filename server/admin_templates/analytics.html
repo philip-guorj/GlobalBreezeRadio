@@ -238,6 +238,7 @@ function showSubtitleDetail(day) {
       } else {
         html += '<table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr>'
           + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">用户</th>'
+          + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">IP</th>'
           + '<th style="text-align:right;padding:4px 6px;border-bottom:2px solid #eee">时长</th>'
           + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">电台</th>'
           + '<th style="text-align:left;padding:4px 6px;border-bottom:2px solid #eee">时间</th>'
@@ -245,10 +246,12 @@ function showSubtitleDetail(day) {
         d.rows.forEach(function(r) {
           var dur = r.duration_sec >= 60 ? r.duration_min + ' 分钟' : r.duration_sec + ' 秒';
           var local = r.local_mode ? '<span title="端侧" style="color:#9333ea;font-size:10px">端侧</span> ' : '';
-          html += '<tr><td style="padding:4px 6px;border-bottom:1px solid #f5f5f5">' + local + r.user + '</td>'
+          var esc = function(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
+          html += '<tr><td style="padding:4px 6px;border-bottom:1px solid #f5f5f5">' + local + esc(r.user) + '</td>'
+            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#888">' + esc(r.ip) + '</td>'
             + '<td style="padding:4px 6px;text-align:right;border-bottom:1px solid #f5f5f5;color:#333">' + dur + '</td>'
-            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#666">' + r.station_id + '</td>'
-            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#999">' + r.time + '</td></tr>';
+            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#666" title="' + esc(r.station_id) + '">' + esc(r.station) + '</td>'
+            + '<td style="padding:4px 6px;border-bottom:1px solid #f5f5f5;color:#999">' + esc(r.time) + '</td></tr>';
         });
         html += '</tbody></table>';
       }
