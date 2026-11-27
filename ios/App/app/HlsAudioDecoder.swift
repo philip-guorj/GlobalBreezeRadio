@@ -189,7 +189,11 @@ final class HlsAudioDecoder {
 
     /// 单个 HLS 分片字节 → 16kHz mono float
     private func decodeSegment(data: Data) -> [Float]? {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("brsub_\(UUID().uuidString)")
+        // AVURLAsset 识别本地文件靠扩展名：无扩展名的 TS 分片会打不开。
+        // 0x47 = MPEG-TS sync byte；fMP4 分片按 .mp4 处理。
+        let ext = data.first == 0x47 ? "ts" : "mp4"
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("brsub_\(UUID().uuidString).\(ext)")
         do { try data.write(to: tmp) } catch { return nil }
         defer { try? FileManager.default.removeItem(at: tmp) }
 
