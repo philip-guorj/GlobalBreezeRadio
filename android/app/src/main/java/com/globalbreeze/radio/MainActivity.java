@@ -26,9 +26,12 @@ public class MainActivity extends BridgeActivity {
 
     // ============ 拦截系统返回键 ============
     // 配合系统手势排除：排除区域内边缘滑动→JS 触摸处理；区域外/硬件返回键→这里处理
-    @Override
-    public void onBackPressed() {
-        WebView wv = getBridge().getWebView();
+    // 2026-11-28（用户报「极简页边缘一滑 App 直接没了」）：Android 13+ 手势返回在部分 ROM
+    // （OPPO/ColorOS 实测）会绕过 onBackPressed 直接在系统层把任务收回后台。这里同时注册
+    // OnBackInvokedCallback（配合 manifest 的 enableOnBackInvokedCallback="true"），
+    // 保证任何返回手势都先交给 JS 决策，App 只有 JS 明确调 exitApp 才退出。
+    private void dispatchBackToJs() {
+        WebView wv = getBridge() != null ? getBridge().getWebView() : null;
         if (wv != null) {
             wv.evaluateJavascript(
                 "(function() { " +
@@ -41,7 +44,26 @@ public class MainActivity extends BridgeActivity {
                 null
             );
         } else {
-            super.onBackPressed();
+            Log.w(TAG, "dispatchBackToJs: WebView 为空，忽略本次返回（不关闭 Activity）");
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        dispatchBackToJs();
+    }
+
+    /** Android 13+（API 33）预测性返回：注册回调，返回手势不再由系统直接收任务 */
+    private void registerBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        try {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                this::dispatchBackToJs
+            );
+            Log.d(TAG, "✅ OnBackInvokedCallback 已注册（返回手势一律交给 JS）");
+        } catch (Throwable t) {
+            Log.w(TAG, "OnBackInvokedCallback 注册失败: " + t.getMessage());
         }
     }
 
@@ -111,6 +133,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         Log.d(TAG, "onCreate: Activity 创建");
+        registerBackCallback();   // 2026-11-28：Android 13+ 返回手势 → JS
     }
 
     /** 从 JS 层调用：弹出系统文件选择器让用户选择保存位置 */
