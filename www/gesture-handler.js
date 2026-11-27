@@ -411,15 +411,34 @@ function initGestures() {
  * 优先级：overlay → 浮动页 → 非主页回主页 → 主页双击退出
  */
 window.handleBackButton = function() {
+    // 1775b：极简页的边缘回退已经自己处理过一次（见 pure-listen.js edgeBackToHome）。
+    // 部分 ROM 会把同一次边缘滑动既交给 WebView、又当系统返回再调一次这里；若不复用
+    // 这个时间戳，第二次返回会落到「主页 → 双击退出」分支，表现就是「边缘一滑 App 直接没了」。
+    try {
+        var _eb = window.__brLastEdgeBack || 0;
+        if (_eb && Date.now() - _eb < 1000) {
+            window.__brLastEdgeBack = 0;
+            _lastBackPressTime = 0;   // 顺手清掉双击退出的计时，避免紧接着的返回被当成第二次
+            return;
+        }
+    } catch (e0) {}
+
     // 跳过：边缘滑动正在进行中（由 handleTouchMove 处理）
     if (edgeSwipeInProgress) {
         edgeSwipeInProgress = false;
         return;
     }
     
-    // 1. 极简播放页（封面/信息/相似）打开 → 直接关闭回主页
+    // 1. 极简播放页（封面/信息/相似）打开 → 关闭后回主页（与边缘回退同一语义）
     if (window.PureListen && window.PureListen.isOpen()) {
+        if (typeof window.PureListen.isMainSplit === 'function' && window.PureListen.isMainSplit()) {
+            try { window.PureListen.exitMainSplit(); } catch (e1) {}
+            return;
+        }
         PureListen.close();
+        if (typeof window.getCurrentPage === 'function' && window.getCurrentPage() !== 'home') {
+            if (typeof window.switchPage === 'function') { try { window.switchPage('home'); } catch (e2) {} }
+        }
         return;
     }
     

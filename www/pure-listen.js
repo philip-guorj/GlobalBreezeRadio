@@ -795,7 +795,10 @@
                                     // 2026-11-24：表盘「电台所在地时间」亮线。
                                     // 形态刻意做成**和 12 点指针一样的一根线**（用户要求：
                                     // 不要时针分针、不要表盘感），只是更亮，并按时间转到对应角度。
-                                    // 24 小时一整圈、0 点朝上顺时针 —— 上半圈白天、下半圈夜晚。
+                                    // 2026-11-28（用户报「中国电台时间不对」）：改 12 小时制一整圈、
+                                    // 12 点朝上顺时针 —— 与表盘 12 点刻度/普通钟面同一读法，
+                                    // 上午/下午由 12 点内侧的 AM/PM 标区分（24 小时制时 7:24 的
+                                    // 亮线落在「4 点」位置，看着就是时间错了）。
                                     // 半径 87~103：落在台标(70)与旋钮(105+)之间的空隙，紧贴刻度环内侧。
                                     + '<g class="pl-tz" id="plTz" hidden>'
                                         // 位置对齐「12 点那根线」所在的刻度带：半径 100~121（viewBox 单位），
@@ -1296,10 +1299,10 @@
                 return;
             }
             if (tc.axis === 'h') {
-                // 1775：边缘起手 + 向内横向滑动 = 系统回退手势（原生已把两侧 50px 排除区
-                // 交还给 WebView）。语义 = 回主页，不关闭极简页、不退出 App（用户 2026-11-28
-                // 指定）：后台 inert 已解除（与 requestClose 同套），切回主页后极简页仍开着，
-                // 可从主页入口直接返回。从中部起的左右滑翻页不变。
+                // 1775：边缘起手 + 向内横向滑动 = 系统回退手势（原生把两侧 50px 排除区交给
+                // WebView；但部分 ROM 同时还会把这次手势当系统返回处理 → 见 edgeBackToHome
+                // 里的时间戳，handleBackButton 会吞掉同一次手势的重复返回，避免退出 App）。
+                // 语义 = 回主页。从中部起的左右滑翻页不变。
                 var inward = (tc.x0 < 50 && dx > 0) || (tc.x0 > window.innerWidth - 50 && dx < 0);
                 if (tc.edgeBack && inward && Math.abs(dx) >= SWIPE_THRESHOLD) {
                     edgeBackToHome();
@@ -1647,8 +1650,10 @@
     }
 
     /**
-     * 画亮线：24 小时整圈、0 点朝上、顺时针。
-     * 角度 = (小时 + 分钟/60) / 24 × 360，配合 CSS transition 平滑走针。
+     * 画亮线：12 小时整圈、12 点朝上、顺时针（2026-11-28 从 24 小时制改回）。
+     * 角度 = ((小时 % 12) + 分钟/60) / 12 × 360 —— 与普通钟面同一读法：
+     * 7:24 的线指向「7 点」位置，而不是 24 小时制的「4 点」位置。
+     * 上午/下午由 12 点内侧的 AM/PM 标区分（表盘没有数字，光靠角度分不出）。
      */
     function renderTzHand() {
         if (!el.tz) return;
@@ -1659,12 +1664,12 @@
             if (el.ampm) el.ampm.textContent = '';
             return;
         }
-        var deg = ((now.h + now.m / 60) / 24) * 360;
+        var h12 = now.h % 12;
+        var deg = ((h12 + now.m / 60) / 12) * 360;
         el.tz.removeAttribute('hidden');
         el.tz.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 125 125)');
         el.tz.setAttribute('data-clock', now.text);
-        // 2026-11-28：表盘是 24 小时制、没有数字刻度，亮线只表示「几点」，
-        // 分不出电台那边是上午还是下午 —— 12 点内侧补一枚 AM/PM 补上这个语义。
+        // 2026-11-28：12 小时表盘 + AM/PM = 一眼读出「电台那边几点、上午还是下午」
         if (el.ampm) el.ampm.textContent = now.h < 12 ? 'AM' : 'PM';
     }
 
@@ -2368,6 +2373,11 @@
     // 而不是关闭极简页停在别的 tab，更不是触发系统退出 App）。
     // 分栏形态没有「退出」语义（1571），边缘回退按 × 的语义处理 = 关闭分栏。
     function edgeBackToHome() {
+        // 1775b：部分 ROM（OPPO/ColorOS 实测）即使设了 setSystemGestureExclusionRects，
+        // 同一次边缘手势仍会被系统当「返回」再走一遍 onBackPressed → handleBackButton。
+        // 这里打时间戳，gesture-handler 的 handleBackButton 见到 1s 内的返回直接忽略，
+        // 既不会把主页再按一次「双击退出」，也不会真退出 App。
+        try { window.__brLastEdgeBack = Date.now(); } catch (e) {}
         if (_mainSplitActive || _embed) { exitMainSplit(); return; }
         var curPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
         close();   // 关极简页 → 露出底下的主页
