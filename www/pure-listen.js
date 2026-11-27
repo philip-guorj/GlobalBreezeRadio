@@ -1220,8 +1220,8 @@
             var inList = tg && tg.closest ? !!tg.closest('.pl-sim-grid') : false;
             var inInfo = tg && tg.closest ? !!tg.closest('.pl-info-card') : false; // 1405
             var topZone = e.touches[0].clientY < TOP_EXIT_ZONE; // 1406
-            // 1774：起手落在左右边缘 50px（与原生排除区 MainActivity.excludeSystemGestureEdges 同宽）→
-            // 系统回退手势被交还给 WebView，向内滑动 = 系统回退语义
+            // 1775：起手落在左右边缘 50px（与原生排除区 MainActivity.excludeSystemGestureEdges 同宽）→
+            // 系统回退手势被交还给 WebView，向内滑动 = 回退语义
             var w = window.innerWidth;
             var edgeBack = e.touches[0].clientX < 50 || e.touches[0].clientX > w - 50;
             state.touch = {
@@ -1296,11 +1296,13 @@
                 return;
             }
             if (tc.axis === 'h') {
-                // 1774：边缘起手 + 向内横向滑动 = 系统回退手势（原生已把两侧 50px 排除区
-                // 交还给 WebView），直接走关闭，不再翻面。从中部起的左右滑翻页不变。
+                // 1775：边缘起手 + 向内横向滑动 = 系统回退手势（原生已把两侧 50px 排除区
+                // 交还给 WebView）。语义 = 回主页，不关闭极简页、不退出 App（用户 2026-11-28
+                // 指定）：后台 inert 已解除（与 requestClose 同套），切回主页后极简页仍开着，
+                // 可从主页入口直接返回。从中部起的左右滑翻页不变。
                 var inward = (tc.x0 < 50 && dx > 0) || (tc.x0 > window.innerWidth - 50 && dx < 0);
                 if (tc.edgeBack && inward && Math.abs(dx) >= SWIPE_THRESHOLD) {
-                    requestClose();
+                    edgeBackToHome();
                     resetPanelsInline();
                     state.touch = null;
                     return;
@@ -2362,6 +2364,24 @@
     }
     // 1575：所有「关闭」入口都走这里。分栏意图下必须先清意图再关页，
     // 否则用户点过 × 之后转个屏，残留意图又会把分栏自动拉起来。
+    // 1775：边缘回退 = 回主页（用户 2026-11-28 指定：左右两缘向内滑都回主页，
+    // 而不是关闭极简页停在别的 tab，更不是触发系统退出 App）。
+    // 分栏形态没有「退出」语义（1571），边缘回退按 × 的语义处理 = 关闭分栏。
+    function edgeBackToHome() {
+        if (_mainSplitActive || _embed) { exitMainSplit(); return; }
+        var curPage = (typeof window.getCurrentPage === 'function') ? window.getCurrentPage() : 'home';
+        close();   // 关极简页 → 露出底下的主页
+        if (curPage !== 'home') {
+            if (typeof window.switchPage === 'function') {
+                try { window.switchPage('home'); } catch (e) {}
+            }
+        } else if (typeof window.getCurrentCategory === 'function' &&
+                   typeof window.switchCategory === 'function' &&
+                   window.getCurrentCategory() && window.getCurrentCategory() !== 'recommend') {
+            try { window.switchCategory('recommend'); } catch (e) {}   // 主页子视图（收藏/历史）→ 回推荐
+        }
+    }
+
     function requestClose() {
         if (_mainSplitActive || _embed) { exitMainSplit(); return; }
         close();
