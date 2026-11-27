@@ -123,7 +123,10 @@ final class HlsAudioDecoder {
         guard let u = URL(string: playlistURL),
               let (data, resp) = fetchData(u) else { return nil }
         guard let text = String(data: data, encoding: .utf8) else { return nil }
-        let base = (resp as? HTTPURLResponse)?.url ?? u
+        // 播放列表若走 /proxy/audio?url=，相对分片必须按「源站列表 URL」解析，
+        // 再重新套回同一代理前缀；直接相对代理 URL 会得到 .../seg0.ts 这种死链。
+        let proxy = Self.proxyContext(for: u)
+        let base = proxy?.origin ?? ((resp as? HTTPURLResponse)?.url ?? u)
         var segs: [String] = []
         var expectVariant = false
         for raw in text.split(separator: "\n") {
@@ -134,16 +137,33 @@ final class HlsAudioDecoder {
                 continue
             }
             guard let absolute = URL(string: line, relativeTo: base)?.absoluteURL else { continue }
+            let resolved = proxy.map { $0.prefix + Self.encodedForProxy(absolute.absoluteString) }
+                ?? absolute.absoluteString
             if expectVariant {
                 expectVariant = false
-                if depth < 2, let variant = fetchList(absolute.absoluteString, depth: depth + 1) {
-                    return variant
-                }
+                if depth < 2, let variant = fetchList(resolved, depth: depth + 1) { return variant }
                 continue
             }
-            segs.append(absolute.absoluteString)
+            segs.append(resolved)
         }
         return segs.isEmpty ? nil : segs
+    }
+
+    /// 识别 /proxy/audio?url=<encoded> 形式的播放列表 URL
+    private static func proxyContext(for url: URL) -> (prefix: String, origin: URL)? {
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              comps.path.contains("/proxy/audio"),
+              let enc = comps.queryItems?.first(where: { $0.name == "url" })?.value,
+              let origin = URL(string: enc),
+              let marker = url.absoluteString.range(of: "url=") else { return nil }
+        return (String(url.absoluteString[..<marker.upperBound]), origin)
+    }
+
+    /// 与 RadioPlayerBridge.encodeForProxy 同口径（只留字母数字与 * - . _）
+    private static func encodedForProxy(_ s: String) -> String {
+        let allowed = CharacterSet(charactersIn:
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 
     private func download(_ u: String) -> Data? {

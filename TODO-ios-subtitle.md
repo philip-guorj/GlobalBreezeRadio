@@ -11,6 +11,8 @@
   `NSSpeechRecognitionUsageDescription`（未用麦克风，故**不加** NSMicrophoneUsageDescription）。
 - 修正 `RadioPlayerBridge.play()` 通知给字幕桥的 URL：改为 `lastFinalUrl`（播放器实际出口），
   原 `lastRouteUrl` 带 `direct://` / `tencent://` 前缀，解码器无法构造 URL。
+- 补代理场景：HLS 播放列表若走 `/proxy/audio?url=`，分片相对路径先按源站 URL 解析，
+  再用同一代理前缀重新编码；否则相对分片会变成 `breezeradio.com.cn/seg0.ts` 死链。
 - 修正 JS shim 不再覆盖前端定义的 `_onBRLocalSubtitleState`；原生 state 同时喂
   `__brNativeLocalState`（供 getState）与前端回调；识别会话真正打开后才报 `ready`，
   让前端 15s 看门狗与 begin() 时序正确；权限/会话错误报 `unsupported` 触发云端回落。
