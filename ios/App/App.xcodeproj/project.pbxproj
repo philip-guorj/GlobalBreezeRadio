@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		5EED0001A1B2C3D4E5F60002 /* HlsAudioDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED0001A1B2C3D4E5F60001 /* HlsAudioDecoder.swift */; };
+		5EED0002A1B2C3D4E5F60002 /* LocalSubtitleBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED0002A1B2C3D4E5F60001 /* LocalSubtitleBridge.swift */; };
+		5EED0003A1B2C3D4E5F60002 /* SpeechRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED0003A1B2C3D4E5F60001 /* SpeechRecognizer.swift */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
@@ -23,6 +26,9 @@
 
 /* Begin PBXFileReference section */
 		2A3B4C5D6E7F8091A2B3C4D5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		5EED0001A1B2C3D4E5F60001 /* HlsAudioDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HlsAudioDecoder.swift; sourceTree = "<group>"; };
+		5EED0002A1B2C3D4E5F60001 /* LocalSubtitleBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSubtitleBridge.swift; sourceTree = "<group>"; };
+		5EED0003A1B2C3D4E5F60001 /* SpeechRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognizer.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -76,8 +82,11 @@
 			children = (
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				5EED0001A1B2C3D4E5F60001 /* HlsAudioDecoder.swift */,
+				5EED0002A1B2C3D4E5F60001 /* LocalSubtitleBridge.swift */,
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */,
 				F0A1B2C3D4E5F60718293A51 /* RadioPlayerBridge.swift */,
+				5EED0003A1B2C3D4E5F60001 /* SpeechRecognizer.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -245,8 +254,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				5EED0001A1B2C3D4E5F60002 /* HlsAudioDecoder.swift in Sources */,
+				5EED0002A1B2C3D4E5F60002 /* LocalSubtitleBridge.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */,
 				F0A1B2C3D4E5F60718293A52 /* RadioPlayerBridge.swift in Sources */,
+				5EED0003A1B2C3D4E5F60002 /* SpeechRecognizer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -410,7 +422,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1774;
+				CURRENT_PROJECT_VERSION = 1775;
 				DEVELOPMENT_TEAM = 5DX9379DLV;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GlobalBreezeRadio;
@@ -420,7 +432,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 7.18.1;
+				MARKETING_VERSION = 7.18.2;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = BreezeRadio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -436,7 +448,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1774;
+				CURRENT_PROJECT_VERSION = 1775;
 				DEVELOPMENT_TEAM = 5DX9379DLV;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GlobalBreezeRadio;
@@ -446,7 +458,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 7.18.1;
+				MARKETING_VERSION = 7.18.2;
 				PRODUCT_BUNDLE_IDENTIFIER = BreezeRadio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

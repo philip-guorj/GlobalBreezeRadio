@@ -203,7 +203,7 @@ const translations = {
         helpA34: '这些推荐栏目按内容口径只收录中国大陆、香港和澳门的电台；想听其它地区的电台，用"搜索"就能找到 —— 搜索覆盖全部地区。',
         helpSec7: '七、界面与个性化',
         helpQ28: '如何退出极简页、回到主界面？',
-        helpA28: '两种方式：\n- 点左上角「返回」按钮（主界面双栏形态下显示为「关闭双栏」）；\n- 从屏幕顶部往下滑，超过一小段距离后松手即退出。',
+        helpA28: '三种方式：\n- 点左上角「返回」按钮（主界面双栏形态下显示为「关闭双栏」）；\n- 从屏幕顶部往下滑，超过一小段距离后松手即退出；\n- 从屏幕左右边缘向内侧滑动（系统回退手势）。',
         helpQ29: '如何更换主题色、切换深色模式？',
         helpA29: '在"我的"页展开"🎨 配色方案"：主题色（品牌红免费，其余古典 / 蓝系配色为会员专属）和亮暗模式（跟随系统 / 浅色 / 深色）都在这里。',
         helpQ35: '怎样让一屏显示更多电台？',
@@ -1508,7 +1508,8 @@ const translations = {
         helpA34: 'Those recommendation sections only include stations from Mainland China, Hong Kong and Macao. To listen to stations from other regions, use "Search" — it covers all regions.',
         helpSec7: '7. Interface & Personalization',
         helpQ28: 'How do I leave Minimal Mode and return to the main screen?',
-        helpA28: 'Two ways:\n- tap "Back" at the top left (it reads "Close split view" in the split layout);\n- swipe down from the very top of the screen and release past a short distance.',
+        helpA28: 'Three ways:\n- tap "Back" at the top left (it reads "Close split view" in the split layout);\n- swipe down from the very top of the screen and release past a short distance;\n- swipe inward from either screen edge (system back gesture).',
+
         helpQ29: 'How to change theme color / dark mode?',
         helpA29: 'Expand "🎨 Color Scheme" on the "Me" page: theme color (Brand Red is free; other classic / blue palettes are VIP-only) and light / dark mode (System / Light / Dark) live here.',
         helpQ35: 'How can I fit more stations on one screen?',

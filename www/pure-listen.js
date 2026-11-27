@@ -1220,9 +1220,13 @@
             var inList = tg && tg.closest ? !!tg.closest('.pl-sim-grid') : false;
             var inInfo = tg && tg.closest ? !!tg.closest('.pl-info-card') : false; // 1405
             var topZone = e.touches[0].clientY < TOP_EXIT_ZONE; // 1406
+            // 1774：起手落在左右边缘 50px（与原生排除区 MainActivity.excludeSystemGestureEdges 同宽）→
+            // 系统回退手势被交还给 WebView，向内滑动 = 系统回退语义
+            var w = window.innerWidth;
+            var edgeBack = e.touches[0].clientX < 50 || e.touches[0].clientX > w - 50;
             state.touch = {
                 x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(),
-                axis: null, inList: inList, inInfo: inInfo, topZone: topZone, baseX: 0
+                axis: null, inList: inList, inInfo: inInfo, topZone: topZone, baseX: 0, edgeBack: edgeBack
             };
         }, opts);
 
@@ -1292,6 +1296,15 @@
                 return;
             }
             if (tc.axis === 'h') {
+                // 1774：边缘起手 + 向内横向滑动 = 系统回退手势（原生已把两侧 50px 排除区
+                // 交还给 WebView），直接走关闭，不再翻面。从中部起的左右滑翻页不变。
+                var inward = (tc.x0 < 50 && dx > 0) || (tc.x0 > window.innerWidth - 50 && dx < 0);
+                if (tc.edgeBack && inward && Math.abs(dx) >= SWIPE_THRESHOLD) {
+                    requestClose();
+                    resetPanelsInline();
+                    state.touch = null;
+                    return;
+                }
                 if (dx > SWIPE_THRESHOLD) {
                     setPane(state.pane - 1); // 1405：右滑 = 回翻上一页（三页循环），退出改由右上角 × 承担
                 } else if (dx < -SWIPE_THRESHOLD) {
