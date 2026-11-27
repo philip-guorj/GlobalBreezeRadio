@@ -7811,6 +7811,30 @@ html.br-dark-mode .pl-tz-line {
     filter: drop-shadow(0 0 4px rgba(255, 179, 71, .9));
 }
 
+/* ===== 2026-11-28：表盘 12 点刻度内侧的 AM/PM =====
+   24 小时表盘没有数字刻度，亮线只表示「电台那边几点」，分不出上午还是下午；
+   在 12 点内侧补一枚 AM/PM 补齐这个语义（随亮线同一个 30s 定时器刷新）。
+   纵向落在旋钮刻度带（~2%~8%）与台标上沿（22%）之间的空档，取 15% 居中；
+   与 6 点位的 HQ/LL 同一条「表圈丝印」思路：小、灰、不加装饰。
+   注意 .pl-dial-ampm 是 .pl-dial 内的 HTML 绝对定位元素，不参与 SVG 旋转（不能放进 .pl-tz 里）。 */
+.pl-dial-ampm {
+    position: absolute;
+    z-index: 3;
+    top: 15%;
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    font-size: var(--font-10);
+    font-weight: 600;
+    letter-spacing: .1em;
+    line-height: 1;
+    color: rgba(0, 0, 0, .42);
+    pointer-events: none;
+}
+.pl-dial-ampm:empty { display: none; }
+html.br-dark-mode .pl-dial-ampm { color: rgba(255, 255, 255, .52); }
+
 /* ===== 1459b：卡片音质标（HQ/LL）挪到卡片右下角固定位置 =====
    方形卡里 meta 行只当挂载点（宽高归零、不占流内空间），徽标绝对定位到卡角，
    与左下角的收藏星形成对角，互不打架；极简页圆环标不受影响。 */

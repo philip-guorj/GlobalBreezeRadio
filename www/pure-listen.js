@@ -808,6 +808,9 @@
                                 '<div class="pl-art-wrap" id="plArtWrap"><img class="pl-art" id="plArt" alt=""></div>' +
                                 // 1459：圆环右上角的音质结论标（HQ / LL；无档位不显示）
                                 '<span class="pl-dial-q" id="plDialQ"></span>' +
+                                // 2026-11-28：表盘 12 点刻度内侧的 AM/PM（电台所在地当地时间的
+                                // 上/下午，与亮线同源同刻刷新；无时区信息时整枚消失）
+                                '<span class="pl-dial-ampm" id="plDialAmpm" aria-hidden="true"></span>' +
                             '</div>' +
                             '<div class="pl-name" id="plName"></div>' +
                             // 字幕（VIP 会员权益）：台名下方一行 CC 开关 + 字幕正文；
@@ -1099,6 +1102,7 @@
 
         el.bg = $('plBg'); el.art = $('plArt'); el.name = $('plName');
         el.dialQ = $('plDialQ');
+        el.ampm = $('plDialAmpm');   // 2026-11-28: 表盘 12 点内侧的 AM/PM
         el.hero = $('plHero'); el.progs = $('plProgs'); el.knob = $('plKnob');
         el.tz = $('plTz');   // 2026-11-24: 表盘时区亮线
         el.prev = $('plPrevBtn'); el.next = $('plNextBtn');
@@ -1486,6 +1490,7 @@
             if (el.dialQ) { el.dialQ.textContent = ''; el.dialQ.className = 'pl-dial-q'; }
             stopTzTimer(); state.tzZone = '';   // 无台：亮线一并隐藏
             if (el.tz) el.tz.setAttribute('hidden', '');
+            if (el.ampm) el.ampm.textContent = '';
             if (el.shareBtn) el.shareBtn.style.display = 'none';
             return;
         }
@@ -1633,13 +1638,19 @@
     function renderTzHand() {
         if (!el.tz) return;
         var tz = state.tzZone;
-        if (!tz) { el.tz.setAttribute('hidden', ''); return; }
-        var now = tzClock(tz);
-        if (!now) { el.tz.setAttribute('hidden', ''); return; }
+        var now = tz ? tzClock(tz) : null;
+        if (!now) {
+            el.tz.setAttribute('hidden', '');
+            if (el.ampm) el.ampm.textContent = '';
+            return;
+        }
         var deg = ((now.h + now.m / 60) / 24) * 360;
         el.tz.removeAttribute('hidden');
         el.tz.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 125 125)');
         el.tz.setAttribute('data-clock', now.text);
+        // 2026-11-28：表盘是 24 小时制、没有数字刻度，亮线只表示「几点」，
+        // 分不出电台那边是上午还是下午 —— 12 点内侧补一枚 AM/PM 补上这个语义。
+        if (el.ampm) el.ampm.textContent = now.h < 12 ? 'AM' : 'PM';
     }
 
     function stopTzTimer() {
