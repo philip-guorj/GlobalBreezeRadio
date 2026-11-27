@@ -319,6 +319,11 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         activatePlaybackSession()
         player.play()
         brlog("play(\(isHls ? "HLS" : "stream")) \(finalUrl.prefix(80))")
+        // 端侧字幕（内部音频）：把播放器实际使用的流地址通知给字幕桥。
+        // 必须用 lastFinalUrl（buildUrl 之后，代理出口也已确定），与 AVPlayer
+        // 拿到的是同一路字节；lastRouteUrl 仍带 direct:// / tencent:// 路由前缀，
+        // 解码器拿它连 URL 都构造不出来。字幕未开启时此回调是 no-op。
+        LocalSubtitleBridge.shared.notifyCurrentStreamUrl(lastFinalUrl)
         refreshNowPlaying()
     }
 

@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用于“附近电台”按你所在区域显示电台（IP 定位；若无法准确定位，允许手动选择地区）。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>用于将正在收听的英语电台节目转成中文字幕。音频仅在设备端识别，不会录音或上传原始声音。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoadsForMedia</key>

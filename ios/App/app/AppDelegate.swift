@@ -16,6 +16,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UIWindowSceneDelegate {
         // 原生 AVPlayer 电台桥（window.RadioPlayer）：息屏后台续播的治本方案。
         // 见 RadioPlayerBridge.swift 头部说明；webView 未就绪时同样自行重试。
         RadioPlayerBridge.shared.activate()
+        // 端侧字幕桥（window.BRLocalSubtitle，内部音频：并行拉流解码 + 系统 Speech 识别）。
+        // 见 LocalSubtitleBridge.swift；webView 未就绪时自行重试（activate 内部处理）。
+        LocalSubtitleBridge.shared.activate()
         return true
     }
 

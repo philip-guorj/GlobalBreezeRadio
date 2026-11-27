@@ -1,0 +1,295 @@
+// ============================================================
+// HlsAudioDecoder.swift — 内部音频捕获（并行拉流解码，2026-11-28）
+//
+// 目的：给端侧字幕提供「干净 PCM」，不依赖系统音频捕获（ReplayKit）
+// 或麦克风外放（戴耳机时失效）。
+//
+// 原理：电台流本身是网络流（HLS .m3u8 / MP3·AAC 直连）。原生层并行
+// 拉取同一份音频并解码成 16kHz mono float PCM，直接喂给 ASR。
+// 与 Android 的 ExoPlayer PCM tap 语义对齐（都是"播放器内部"的干净信号），
+// 但 iOS 没有 AVPlayer PCM tap API，故走"并行拉流解码"。
+//
+// 两路解码器（按 URL 自动选择）：
+//   ① HLS（.m3u8）：拉播放列表 → 逐分片下载 → AVAssetReader 解码为 16kHz PCM
+//   ② MP3/AAC 直连流：AVAssetReader 读流式 asset，按窗口跟播
+//
+// 线程模型：所有下载/解码在后台串行队列；PCM 回调 onPcm 在后台线程发出，
+// 调用方（LocalSubtitleBridge）只做非阻塞入队，绝不阻塞。
+// ============================================================
+import Foundation
+import AVFoundation
+import CoreMedia
+
+final class HlsAudioDecoder {
+
+    /// PCM 回调（后台线程调用）。samples 为 16kHz mono float32（-1.0...1.0）。
+    typealias PcmSink = ([Float]) -> Void
+
+    enum Kind { case hls, linear, unknown }
+
+    private let queue = DispatchQueue(label: "com.globalbreeze.hlsdecoder", qos: .userInitiated)
+    private let session: URLSession
+    private let targetRate: Double = 16000
+    private let targetChannels: AVAudioChannelCount = 1
+
+    private var running = false
+    private var cancelled = false
+    private(set) var currentURL = ""
+
+    var onPcm: PcmSink?
+    var onState: ((String, String) -> Void)?
+    var onDecodeError: ((String) -> Void)?
+
+    init() {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 30
+        c.timeoutIntervalForResource = 300
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: c)
+    }
+
+    // MARK: - 启动 / 停止
+
+    /// url 为播放器实际使用的流地址（buildUrl 之后），与 AVPlayer 播放的同一份。
+    func start(url: String) {
+        stop()
+        currentURL = url
+        running = true
+        cancelled = false
+        onState?("decoding", "start")
+        queue.async { [weak self] in self?.decodeLoop(url: url) }
+    }
+
+    func stop() {
+        running = false
+        cancelled = true
+    }
+
+    var isRunning: Bool { running }
+
+    // MARK: - 类型探测
+
+    private func kind(of url: String) -> Kind {
+        let p = url.lowercased()
+        if p.contains("m3u8") { return .hls }
+        // 代理地址把真实 URL 编码进 query，m3u8 字面量仍在（只编码 : / ? 等）
+        if p.contains(".mp3") || p.contains(".aac") || p.contains("audio/mpeg") || p.contains("audio/aac") {
+            return .linear
+        }
+        // 未知扩展名：按直连流先试（失败由 onDecodeError 回报）
+        return .linear
+    }
+
+    private func decodeLoop(url: String) {
+        guard !cancelled else { return }
+        switch kind(of: url) {
+        case .hls: runHls(url: url)
+        case .linear: runLinear(url: url)
+        case .unknown: onDecodeError?("无法识别的音频类型: \(url.prefix(60))")
+        }
+    }
+
+    // MARK: - ① HLS 分片下载 + 解码
+
+    private func runHls(url: String) {
+        guard !cancelled else { return }
+        var lastSegURL = ""
+        while running && !cancelled {
+            guard let list = fetchList(url), !list.isEmpty else {
+                onDecodeError?("HLS 列表获取失败: \(url.prefix(60))")
+                Thread.sleep(forTimeInterval: 2); continue
+            }
+            // 直播滑动窗口：跟着上一分片往后走，而不是每次都取最后一片。
+            // 找不到上一片（换台/窗口滑出）时才取最新边缘。
+            let targetSeg: String
+            if let idx = list.firstIndex(of: lastSegURL), idx + 1 < list.count {
+                targetSeg = list[idx + 1]
+            } else {
+                targetSeg = list[list.count - 1]
+            }
+            if targetSeg == lastSegURL { Thread.sleep(forTimeInterval: 0.3); continue }
+            lastSegURL = targetSeg
+
+            guard let data = download(targetSeg) else {
+                onDecodeError?("HLS 分片下载失败: \(targetSeg.suffix(40))")
+                Thread.sleep(forTimeInterval: 0.5); continue
+            }
+            if let pcm = decodeSegment(data: data), !pcm.isEmpty { onPcm?(pcm) }
+        }
+    }
+
+    /// 返回绝对 URL 的分片列表；兼容相对路径与 master playlist（#EXT-X-STREAM-INF）
+    private func fetchList(_ playlistURL: String, depth: Int = 0) -> [String]? {
+        guard let u = URL(string: playlistURL),
+              let (data, resp) = fetchData(u) else { return nil }
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        let base = (resp as? HTTPURLResponse)?.url ?? u
+        var segs: [String] = []
+        var expectVariant = false
+        for raw in text.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
+            if line.hasPrefix("#") {
+                expectVariant = line.hasPrefix("#EXT-X-STREAM-INF")
+                continue
+            }
+            guard let absolute = URL(string: line, relativeTo: base)?.absoluteURL else { continue }
+            if expectVariant {
+                expectVariant = false
+                if depth < 2, let variant = fetchList(absolute.absoluteString, depth: depth + 1) {
+                    return variant
+                }
+                continue
+            }
+            segs.append(absolute.absoluteString)
+        }
+        return segs.isEmpty ? nil : segs
+    }
+
+    private func download(_ u: String) -> Data? {
+        guard let url = URL(string: u), let (data, _) = fetchData(url) else { return nil }
+        return data.isEmpty ? nil : data
+    }
+
+    /// 同步版网络请求：本类跑在自有串行后台队列，用 semaphore 等回调即可。
+    /// 不用 async/await，是为了避免把整条解码循环改成 async 传染到所有调用方。
+    private func fetchData(_ url: URL) -> (Data, URLResponse?)? {
+        let sem = DispatchSemaphore(value: 0)
+        var got: (Data?, URLResponse?, Error?)?
+        let task = session.dataTask(with: url) { data, resp, err in
+            got = (data, resp, err)
+            sem.signal()
+        }
+        task.resume()
+        guard sem.wait(timeout: .now() + 35) == .success, let got else { return nil }
+        let (data, resp, err) = got
+        guard err == nil, let data else { return nil }
+        return (data, resp)
+    }
+
+    /// 单个 HLS 分片字节 → 16kHz mono float
+    private func decodeSegment(data: Data) -> [Float]? {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("brsub_\(UUID().uuidString)")
+        do { try data.write(to: tmp) } catch { return nil }
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let asset = AVURLAsset(url: tmp)
+        guard let track = asset.tracks.first(where: { $0.mediaType == .audio }),
+              let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.pcmSettings)
+        guard reader.canAdd(output) else { return nil }
+        reader.add(output)
+        guard reader.startReading() else { return nil }
+
+        var out: [Float] = []
+        while reader.status == .reading {
+            guard let buf = output.copyNextSampleBuffer() else { break }
+            out.append(contentsOf: floatFromSampleBuffer(buf))
+        }
+        reader.cancelReading()
+        return out.isEmpty ? nil : out
+    }
+
+    // MARK: - ② MP3 / AAC 直连流
+
+    private func runLinear(url: String) {
+        guard !cancelled else { return }
+        // 真·无限直播直连流，AVAssetReader 不会自动滚动到最新。
+        // 这里用「有限窗口」策略：读完一个窗口重开 asset，保持跟播。
+        guard let assetURL = URL(string: url) else {
+            onDecodeError?("直连流 URL 无效: \(url.prefix(60))")
+            return
+        }
+        while running && !cancelled {
+            let asset = AVURLAsset(url: assetURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
+            waitAssetMetadata(asset)
+            guard let track = asset.tracks.first(where: { $0.mediaType == .audio }),
+                  let reader = try? AVAssetReader(asset: asset) else {
+                onDecodeError?("AVAssetReader 打开失败: \(url.prefix(60))")
+                Thread.sleep(forTimeInterval: 3); continue
+            }
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.pcmSettings)
+            guard reader.canAdd(output) else { Thread.sleep(forTimeInterval: 3); continue }
+            reader.add(output)
+            guard reader.startReading() else {
+                onDecodeError?("AVAssetReader 启动失败: \(url.prefix(60))")
+                Thread.sleep(forTimeInterval: 2); continue
+            }
+            var chunk: [Float] = []
+            var cap = 0
+            while reader.status == .reading, !cancelled, cap < 80 {
+                guard let sb = output.copyNextSampleBuffer() else { break }
+                chunk.append(contentsOf: floatFromSampleBuffer(sb))
+                cap += 1
+                if chunk.count >= Int(targetRate * 3) { onPcm?(chunk); chunk.removeAll() }  // ~3s 一批
+            }
+            reader.cancelReading()
+            if !chunk.isEmpty { onPcm?(chunk) }
+            if running && !cancelled { Thread.sleep(forTimeInterval: 0.2) }  // 窗口结束，重开跟播
+        }
+    }
+
+    private func waitAssetMetadata(_ asset: AVURLAsset) {
+        let sem = DispatchSemaphore(value: 0)
+        asset.loadValuesAsynchronously(forKeys: ["tracks"]) { sem.signal() }
+        _ = sem.wait(timeout: .now() + 4)   // 直播流常超时，超时后继续
+    }
+
+    // MARK: - 工具
+
+    /// 必须显式声明 32-bit float / non-interleaved，否则 AVAssetReader 默认吐 16-bit int，
+    /// 下面按 Float 读取会得到乱码。
+    private static let pcmSettings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatLinearPCM,
+        AVSampleRateKey: 16000,
+        AVNumberOfChannelsKey: 1,
+        AVLinearPCMBitDepthKey: 32,
+        AVLinearPCMIsFloatKey: true,
+        AVLinearPCMIsNonInterleaved: true
+    ]
+
+    /// 从 CMSampleBuffer 提取 16kHz mono float 采样。
+    /// 用 CMAudioFormatDescription 读真实声道数，兼容多声道交织/非交织输入。
+    private func floatFromSampleBuffer(_ sb: CMSampleBuffer) -> [Float] {
+        let n = Int(CMSampleBufferGetNumSamples(sb))
+        guard n > 0,
+              let desc = CMSampleBufferGetFormatDescription(sb),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc) else { return [] }
+        let ch = max(1, Int(asbd.pointee.mChannelsPerFrame))
+        let byteSize = MemoryLayout<AudioBufferList>.size + (ch - 1) * MemoryLayout<AudioBuffer>.size
+        let ablPtr = UnsafeMutablePointer<AudioBufferList>.allocate(
+            capacity: max(1, byteSize / MemoryLayout<AudioBufferList>.stride))
+        defer { ablPtr.deallocate() }
+        var block: CMBlockBuffer?
+        let st = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+            sb,
+            bufferListSizeNeededOut: nil,
+            bufferListOut: ablPtr,
+            bufferListSize: byteSize,
+            blockBufferAllocator: kCFAllocatorDefault,
+            blockBufferMemoryAllocator: kCFAllocatorDefault,
+            flags: UInt32(kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment),
+            blockBufferOut: &block)
+        guard st == noErr else { return [] }
+        let abl = UnsafeMutableAudioBufferListPointer(ablPtr)
+        var out = [Float](repeating: 0, count: n)
+        if asbd.pointee.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0, ch > 1 {
+            for c in 0..<min(ch, abl.count) {
+                guard let mData = abl[c].mData else { continue }
+                let p = mData.assumingMemoryBound(to: Float.self)
+                for i in 0..<n { out[i] += p[i] }
+            }
+        } else if let mData = abl[0].mData {
+            let p = mData.assumingMemoryBound(to: Float.self)
+            for i in 0..<n {
+                var v: Float = 0
+                for c in 0..<ch { v += p[i * ch + c] }
+                out[i] = v
+            }
+        } else { return [] }
+        if ch > 1 {
+            for i in 0..<n { out[i] /= Float(ch) }
+        }
+        return out
+    }
+}
