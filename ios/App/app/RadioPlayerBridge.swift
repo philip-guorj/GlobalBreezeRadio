@@ -88,6 +88,8 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
     private var bridgeSetup = false
     /// 观测 timeControlStatus：息屏后 AVPlayer 何时停、为何停（调试取证用）
     private var statusObs: NSKeyValueObservation?
+    /// 播放位置定时观测：字幕按「真实落后直播边缘几段」对齐，不能写死 3 段。
+    private var timeObs: Any?
     /// 原生重连：EOS 后自动重试（3次，5s/15s/30s 递增），兜住后台断流与服务器部署空窗；JS 看门狗兜底
     private let maxNativeRetry = 3
     private var nativeRetryCount = 0
@@ -346,6 +348,7 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
 
     private func stop() {
         cancelSleepTimer()
+        if let timeObs { player.removeTimeObserver(timeObs); self.timeObs = nil }
         player.pause()
         player.replaceCurrentItem(with: nil)
         pushPlaybackState(false)
@@ -415,6 +418,26 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             }
         ]
         pushPlaybackState(player.timeControlStatus == AVPlayer.TimeControlStatus.playing)
+        if let timeObs { player.removeTimeObserver(timeObs); self.timeObs = nil }
+        timeObs = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
+            queue: .main) { [weak self] t in self?.pushPlaybackTime(t) }
+    }
+
+    /// 把当前播放位置 + 可播放区间末尾（直播边缘）推给 JS。
+    /// subtitle-client.js 用 (dur-pos)/avgDur 反推「落后几段」，替代写死的 snOffset=3：
+    /// iOS AVPlayer 比 hls.js 更贴近边缘，固定 3 段会让字幕稳定慢 ~12s。
+    private func pushPlaybackTime(_ time: CMTime) {
+        guard let wv = Self.findBridgeWebView() else { return }
+        let posMs = time.isValid && time.seconds.isFinite ? Int64(max(0, time.seconds) * 1000) : -1
+        var endMs: Int64 = -1
+        if let ranges = player.currentItem?.seekableTimeRanges as? [CMTimeRange],
+           let last = ranges.last {
+            let end = CMTimeRangeGetEnd(last)
+            if end.isValid && end.seconds.isFinite { endMs = Int64(end.seconds * 1000) }
+        }
+        let js = "(function(){try{window.__brNativePlaybackTime={pos:\(posMs),dur:\(endMs)};}catch(e){}})();"
+        wv.evaluateJavaScript(js)
     }
 
     private func pushPlaybackState(_ playing: Bool) {
@@ -666,6 +689,12 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
       RP.cancelSleepTimer  = function(){ post('cancelSleepTimer'); };
       RP.exitApp           = function(){ post('exitApp'); };
       RP.getCurrentOriginalUrl = function(){ return lastUrl; };
+      // 字幕对齐用：与 Android 同名同语义（直播为「当前位置 / 可播放区间末尾」）。
+      // 原生每 0.5s 推一次 window.__brNativePlaybackTime。
+      RP.getPlaybackPositionMs = function(){ return (window.__brNativePlaybackTime && window.__brNativePlaybackTime.pos) || -1; };
+      RP.getPlaybackDurationMs = function(){ return (window.__brNativePlaybackTime && window.__brNativePlaybackTime.dur) || -1; };
+      // AVPlayer 的 seekableTimeRanges 末尾比直播边缘少一个分片，字幕换算时补回。
+      RP.__nativeTimeEndLagsOneSegment = true;
       // —— Android-only / 无副作用安全桩（iOS 不做：通知栏下载、APK 热更、图标位图、诊断等）——
       RP.setCodec           = function(c){ /* AVPlayer 自动探测；.m3u8 走 HLS */ };
       RP.setAuthToken       = function(t){ /* 直播流不经 auth；保留不报错 */ };

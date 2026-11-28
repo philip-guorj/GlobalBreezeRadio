@@ -135,3 +135,26 @@ describe('云端字幕失败不再无限转圈', () => {
     expect(client).toMatch(/if \(_firstCaptionTimer\) \{ clearTimeout\(_firstCaptionTimer\); _firstCaptionTimer = 0; \}/);
   });
 });
+
+describe('iOS 原生播放器字幕对齐', () => {
+  const client = readFileSync(resolve(__dirname, '../www/subtitle-client.js'), 'utf8');
+  const rp = readFileSync(resolve(__dirname, '../ios/App/app/RadioPlayerBridge.swift'), 'utf8');
+
+  it('iOS 桥暴露与 Android 同名的播放位置/时长接口', () => {
+    expect(rp).toMatch(/RP\.getPlaybackPositionMs\s*=/);
+    expect(rp).toMatch(/RP\.getPlaybackDurationMs\s*=/);
+    expect(rp).toMatch(/addPeriodicTimeObserver/);
+    expect(rp).toMatch(/seekableTimeRanges/);
+    expect(rp).toMatch(/__nativeTimeEndLagsOneSegment\s*=\s*true/);
+  });
+
+  it('按真实落后量反推 sn，并补回 AVPlayer 少算的一段', () => {
+    expect(client).toMatch(/edgeCorrection\s*=\s*np\.__nativeTimeEndLagsOneSegment\s*\?\s*1\s*:\s*0/);
+    expect(client).toMatch(/Math\.round\(latSec \/ \(st\.avgDur \|\| 6\.4\)\) \+ edgeCorrection/);
+    expect(client).toMatch(/st\.snOffset = hops;/);
+  });
+
+  it('原生播放器模式丢弃远落后的字幕，避免闪回旧句', () => {
+    expect(client).toMatch(/if \(!f && c\.sn < sn - 1\) continue;/);
+  });
+});

@@ -283,9 +283,13 @@
                         // 换算出来会是「落后 5~20 个分片」——而 Worker 只处理 sn+1..sn+4，
                         // 于是永远在请求已经播过的片段，返回空 captions，前端卡在「字幕加载中」。
                         // 夹在 0~3 片（hls.js 常态）以内，越界就退回默认偏移。
-                        var hopsRaw = Math.round(latSec / (st.avgDur || 6.4));
+                        // iOS AVPlayer 的 seekableEnd 比直播边缘少一段，补回来；
+                        // Android ExoPlayer 的 duration 已是边缘，不补。
+                        var edgeCorrection = np.__nativeTimeEndLagsOneSegment ? 1 : 0;
+                        var hopsRaw = Math.round(latSec / (st.avgDur || 6.4)) + edgeCorrection;
                         var hops = (isFinite(hopsRaw) && hopsRaw >= 0 && hopsRaw <= 3)
                             ? hopsRaw : (st.snOffset || 3);
+                        st.snOffset = hops;   // 回写，供位置接口短暂失效时继续用真实值
                         return Math.max(1, st.latestSn - hops);
                     }
                 } catch (e) { /* 老 APK 没有这两个方法 → 走默认偏移 */ }
@@ -1015,6 +1019,10 @@
             st.pending.shift();
             // 落后超过 2 段的字幕直接丢弃，避免积压后一次性刷屏
             if (f && c.sn < f.sn - 2) continue;
+            // 原生播放器（iOS AVPlayer）没有 frag list，按 sn 反推出的当前段
+            // 一样要丢陈旧字幕：Worker 固定返回边缘最近 4 段，全量上屏会先闪
+            // 两三句旧话再跳到最新，表现就是「字幕慢一大截」。
+            if (!f && c.sn < sn - 1) continue;
             st.shown = c;
             st.shownSn = c.sn;
             st.shownAt = Date.now();
