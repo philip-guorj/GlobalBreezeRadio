@@ -245,6 +245,71 @@ def send_report(report):
         logger.warning("⚠️ 邮件发送异常: %s", e)
 
 
+
+# ============================================================
+# 改进闭环：死台连续失败登记 → 自动下线
+# ============================================================
+
+def record_failures(conn, results, auto_offline_threshold=3, dry_run=False):
+    """每次巡检后，把「本轮离线」的台往 station_fail_log 里 +1（在线则清零）。
+    连续失败达到 auto_offline_threshold 次的台自动置 is_active=false 并写进报告。
+
+    设计取舍（奥卡姆）：
+      - 只登记备用电台 + 普通台，统一一张表；
+      - 连续 3 次巡检都失败才下线（避免瞬时抖动误杀）；
+      - 已下线的台不再重复动作（幂等）。
+    返回 (auto_offlined, fail_log_count) 供报告引用。"""
+    cur = conn.cursor()
+    failed = [r for r in results if not r["ok"]]
+    succeeded_ids = {r["id"] for r in results if r["ok"]}
+    auto_offlined = []
+    if failed:
+        for r in failed:
+            sid = r["id"]
+            cur.execute("SELECT consecutive_fail FROM station_fail_log WHERE station_id=%s", (sid,))
+            row = cur.fetchone()
+            prev = (row[0] or 0) if row else 0
+            new_cnt = prev + 1
+            if row:
+                cur.execute(
+                    "UPDATE station_fail_log SET consecutive_fail=%s, last_fail_time=NOW() "
+                    "WHERE station_id=%s", (new_cnt, sid))
+            else:
+                cur.execute(
+                    "INSERT INTO station_fail_log (station_id, station_uuid, name, consecutive_fail, "
+                    "last_fail_time, first_fail_time) VALUES (%s,%s,%s,%s,NOW(),NOW())",
+                    (sid, r.get("station_uuid"), r.get("name"), new_cnt))
+            if new_cnt >= auto_offline_threshold:
+                cur.execute("UPDATE stations SET is_active=false WHERE id=%s AND is_active=true", (sid,))
+                if cur.rowcount:
+                    auto_offlined.append((sid, r.get("name") or "?", new_cnt))
+    # 在线的台：连续失败计数清零
+    if succeeded_ids:
+        placeholders = ",".join(["%s"] * len(succeeded_ids))
+        cur.execute(
+            f"DELETE FROM station_fail_log WHERE station_id IN ({placeholders})",
+            list(succeeded_ids))
+    if not dry_run:
+        conn.commit()
+    else:
+        conn.rollback()
+    n = 0
+    cur.execute("SELECT COUNT(*) FROM station_fail_log")
+    n = cur.fetchone()[0]
+    cur.close()
+    return auto_offlined, n
+
+
+def list_dead_candidates(conn, threshold=3):
+    """返回连续失败 ≥ threshold 的台（供人工复核 / 报告）。"""
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT fl.station_id, s.name, fl.consecutive_fail "
+        "FROM station_fail_log fl JOIN stations s ON s.id=fl.station_id "
+        "WHERE fl.consecutive_fail >= %s ORDER BY fl.consecutive_fail DESC", (threshold,))
+    rows = cur.fetchall(); cur.close()
+    return rows
+
 # ============================================================
 # 主流程
 # ============================================================
@@ -402,6 +467,16 @@ def main():
     t0 = time.monotonic()
     results = run_checks(stations, args.workers, args.timeout, dry_run=args.dry_run)
 
+    # 2.5 改进闭环：连续失败的台自动下线（避免每天反复探测死台 + 客户端继续推死台）
+    conn2 = None if args.dry_run else get_conn()
+    auto_offlined, fail_log_count = record_failures(conn2, results, auto_offline_threshold=3, dry_run=args.dry_run)
+    if conn2: conn2.close()
+    if auto_offlined:
+        logger.info("⚙️ 自动下线 %d 台（连续 3 次巡检失败）: %s", len(auto_offlined),
+                    ", ".join(f"{n}({c}连)" for _, n, c in auto_offlined))
+    elif not args.dry_run:
+        logger.info("改进闭环：本轮无台达到自动下线阈值")
+
     # 3. 汇总报告
     # 注意：uuid 为空/None 的行映射为空串，避免与结果里的 None key 在匹配时互相污染
     by_lang = {}
@@ -410,6 +485,15 @@ def main():
         by_lang[s.get("station_uuid") or ""] = lc
 
     report = build_report(results, by_lang, {})
+
+    # 4b. 报告补充：本轮自动下线清单（改进动作可见；fail_log 为审计账本）
+    if auto_offlined:
+        extra = ["", "⚙️ 本轮自动下线（连续 3 次巡检失败）:"] + \
+                [f"   · {n}（id={sid}，{c} 连败）" for sid, n, c in auto_offlined]
+        report += "\n" + "\n".join(extra)
+    if fail_log_count:
+        report += f"\n\n📋 死台登记簿 station_fail_log 现存 {fail_log_count} 条（连续失败计数，在线即清零）"
+
     print()
     print(report)
 
