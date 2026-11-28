@@ -297,3 +297,6 @@ models/*.tmp
 models/moonshine-streaming-tiny/
 # 本地诊断工具（Google platform-tools / MediaPipe AAR 解包），非项目源码
 .tools/
+
+# gradle 缓存/gradle-home（自动同步误入库 2026-11-28，47450 个文件，含 100MB+ 大文件）
+.gradle-home/
