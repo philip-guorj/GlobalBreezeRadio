@@ -436,7 +436,15 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
             let end = CMTimeRangeGetEnd(last)
             if end.isValid && end.seconds.isFinite { endMs = Int64(end.seconds * 1000) }
         }
-        let js = "(function(){try{window.__brNativePlaybackTime={pos:\(posMs),dur:\(endMs)};}catch(e){}})();"
+        // seekableEnd 在部分直播 HLS 上会停在旧位置，甚至小于 currentTime，
+        // 不能直接当作直播边缘；loadedEnd 才是 AVPlayer 已缓冲到的最新位置。
+        var loadedMs: Int64 = -1
+        if let ranges = player.currentItem?.loadedTimeRanges as? [CMTimeRange],
+           let last = ranges.last {
+            let end = CMTimeRangeGetEnd(last)
+            if end.isValid && end.seconds.isFinite { loadedMs = Int64(end.seconds * 1000) }
+        }
+        let js = "(function(){try{window.__brNativePlaybackTime={pos:\(posMs),dur:\(endMs),loaded:\(loadedMs)};}catch(e){}})();"
         wv.evaluateJavaScript(js)
     }
 

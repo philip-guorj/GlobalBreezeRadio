@@ -32,6 +32,7 @@
         latestSn: 0,
         avgDur: 6.4,
         snOffset: 3,
+        nativeEdgeMs: 0,     // 上次参与反推的 loadedEnd；未推进时保持偏移，避免假性超前
         switching: false,
         switchedToHls: false,
         probed: false,
@@ -277,18 +278,38 @@
                 try {
                     var pos = (typeof np.getPlaybackPositionMs === 'function') ? Number(np.getPlaybackPositionMs()) : -1;
                     var dur = (typeof np.getPlaybackDurationMs === 'function') ? Number(np.getPlaybackDurationMs()) : -1;
-                    if (pos >= 0 && dur > pos) {
-                        var latSec = (dur - pos) / 1000;   // ExoPlayer：直播窗口剩余时长 ≈ 落后直播边缘
+                    var nt0 = window.__brNativePlaybackTime || {};
+                    if (pos >= 0 && (dur > pos || (typeof nt0.loaded === 'number' && nt0.loaded > pos))) {
+                        // iOS AVPlayer 的 seekableEnd 在直播 HLS 上会停在旧位置，实测
+                        // (seekableEnd-pos) 在 -1s~3s 间抖动，不能当直播边缘；
+                        // loadedEnd 才是已缓冲到的最新位置，实测稳定比 pos 大 ~19s（3 段）。
+                        // 优先用 loadedEnd，退而求其次才用 duration（Android ExoPlayer）。
+                        var nativeTime = window.__brNativePlaybackTime || {};
+                        var usingLoaded = (typeof nativeTime.loaded === 'number' && nativeTime.loaded > pos);
+                        var edgeMs = usingLoaded ? nativeTime.loaded : dur;
+                        var latSec = (edgeMs - pos) / 1000;
                         // 旧 APK 的 getPlaybackDurationMs 返回的是整段直播窗口（几十秒甚至更长），
                         // 换算出来会是「落后 5~20 个分片」——而 Worker 只处理 sn+1..sn+4，
                         // 于是永远在请求已经播过的片段，返回空 captions，前端卡在「字幕加载中」。
                         // 夹在 0~3 片（hls.js 常态）以内，越界就退回默认偏移。
-                        // iOS AVPlayer 的 seekableEnd 比直播边缘少一段，补回来；
-                        // Android ExoPlayer 的 duration 已是边缘，不补。
-                        var edgeCorrection = np.__nativeTimeEndLagsOneSegment ? 1 : 0;
+                        // 只有退回 seekableEnd 时才补回 AVPlayer 少算的一段；loadedEnd 已是边缘，不补。
+                        var edgeCorrection = (!usingLoaded && np.__nativeTimeEndLagsOneSegment) ? 1 : 0;
                         var hopsRaw = Math.round(latSec / (st.avgDur || 6.4)) + edgeCorrection;
                         var hops = (isFinite(hopsRaw) && hopsRaw >= 0 && hopsRaw <= 3)
                             ? hopsRaw : (st.snOffset || 3);
+                        // loadedEnd 按分片 6.4s 一跳；两次跳变之间 pos 会持续前移，
+                        // 直接重算会让 offset 假性从 3 掉到 2（字幕超前 ~3s）。
+                        // 只在边缘真的推进时才更新偏移。
+                        if (usingLoaded && nativeTime.loaded === (st.nativeEdgeMs || 0) && st.snOffset) {
+                            hops = st.snOffset;
+                        } else if (usingLoaded) {
+                            // 首次采样时缓冲区可能还没跟上直播边缘；iOS 直播 HLS 常态落后 3 段，
+                            // 先按 3 段起算，等 loadedEnd 真正推进后再按实测校准，避免首句超前。
+                            if (!st.nativeEdgeMs && np.__nativeTimeEndLagsOneSegment) {
+                                hops = Math.max(3, hops);
+                            }
+                            st.nativeEdgeMs = nativeTime.loaded;
+                        }
                         st.snOffset = hops;   // 回写，供位置接口短暂失效时继续用真实值
                         return Math.max(1, st.latestSn - hops);
                     }
@@ -778,6 +799,8 @@
         st.failures = 0;
         st.latestSn = 0;
         st.lastSn = 0;
+        st.snOffset = 3;
+        st.nativeEdgeMs = 0;
         st.startedAt = Date.now();
         // HLS 低延迟：字幕开启时播放器贴近直播边缘（3→1 个分片），关闭字幕时恢复。
         // 代价：弱网抗抖动缓冲变浅（约 13s → 7s），换字幕延迟 19s → ~10s。

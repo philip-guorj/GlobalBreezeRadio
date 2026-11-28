@@ -145,13 +145,20 @@ describe('iOS 原生播放器字幕对齐', () => {
     expect(rp).toMatch(/RP\.getPlaybackDurationMs\s*=/);
     expect(rp).toMatch(/addPeriodicTimeObserver/);
     expect(rp).toMatch(/seekableTimeRanges/);
+    expect(rp).toMatch(/loadedTimeRanges/);
+    expect(rp).toMatch(/loaded:\\\(loadedMs\)/);
     expect(rp).toMatch(/__nativeTimeEndLagsOneSegment\s*=\s*true/);
   });
 
-  it('按真实落后量反推 sn，并补回 AVPlayer 少算的一段', () => {
-    expect(client).toMatch(/edgeCorrection\s*=\s*np\.__nativeTimeEndLagsOneSegment\s*\?\s*1\s*:\s*0/);
+  it('优先用 loadedEnd 反推 sn，只有退回 seekableEnd 才补一段', () => {
+    expect(client).toMatch(/usingLoaded\s*=\s*\(typeof nativeTime\.loaded === 'number' && nativeTime\.loaded > pos\)/);
+    expect(client).toMatch(/edgeMs\s*=\s*usingLoaded \? nativeTime\.loaded : dur/);
+    expect(client).toMatch(/edgeCorrection\s*=\s*\(!usingLoaded && np\.__nativeTimeEndLagsOneSegment\)\s*\?\s*1\s*:\s*0/);
     expect(client).toMatch(/Math\.round\(latSec \/ \(st\.avgDur \|\| 6\.4\)\) \+ edgeCorrection/);
     expect(client).toMatch(/st\.snOffset = hops;/);
+    expect(client).toMatch(/nativeTime\.loaded === \(st\.nativeEdgeMs \|\| 0\)/);
+    expect(client).toMatch(/st\.nativeEdgeMs = nativeTime\.loaded/);
+    expect(client).toMatch(/Math\.max\(3, hops\)/);
   });
 
   it('原生播放器模式丢弃远落后的字幕，避免闪回旧句', () => {
