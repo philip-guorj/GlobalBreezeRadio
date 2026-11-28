@@ -306,7 +306,7 @@ final class LocalSubtitleBridge: NSObject {
         }
     }
 
-    private func brlog(_ msg: String) { NSLog("[BRSub]", "iOS LocalSubtitleBridge: %@", msg) }
+    private func brlog(_ msg: String) { NSLog("[BRSub] %@", msg) }
 
     // MARK: - JS shim 注入（BRLocalSubtitle 对象 + 原生→JS 钩子）
 

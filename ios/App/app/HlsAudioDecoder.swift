@@ -82,7 +82,9 @@ final class HlsAudioDecoder {
 
     private func decodeLoop(url: String) {
         guard !cancelled else { return }
-        switch kind(of: url) {
+        let k = kind(of: url)
+        NSLog("[BRSub] decoder kind=\(k) url=\(url.prefix(90))")
+        switch k {
         case .hls: runHls(url: url)
         case .linear: runLinear(url: url)
         case .unknown: onDecodeError?("无法识别的音频类型: \(url.prefix(60))")
@@ -97,8 +99,10 @@ final class HlsAudioDecoder {
         while running && !cancelled {
             guard let list = fetchList(url), !list.isEmpty else {
                 onDecodeError?("HLS 列表获取失败: \(url.prefix(60))")
+                NSLog("[BRSub] HLS 列表为空/失败: \(url.prefix(90))")
                 Thread.sleep(forTimeInterval: 2); continue
             }
+            if lastSegURL.isEmpty { NSLog("[BRSub] HLS 列表 OK segments=\(list.count) first=\(list[0].suffix(70))") }
             // 直播滑动窗口：跟着上一分片往后走，而不是每次都取最后一片。
             // 找不到上一片（换台/窗口滑出）时才取最新边缘。
             let targetSeg: String
@@ -114,7 +118,12 @@ final class HlsAudioDecoder {
                 onDecodeError?("HLS 分片下载失败: \(targetSeg.suffix(40))")
                 Thread.sleep(forTimeInterval: 0.5); continue
             }
-            if let pcm = decodeSegment(data: data), !pcm.isEmpty { onPcm?(pcm) }
+            if let pcm = decodeSegment(data: data), !pcm.isEmpty {
+                if lastSegURL == targetSeg { NSLog("[BRSub] HLS 首片解码 PCM samples=\(pcm.count)") }
+                onPcm?(pcm)
+            } else if lastSegURL == targetSeg {
+                NSLog("[BRSub] HLS 分片解码为空 bytes=\(data.count)")
+            }
         }
     }
 
@@ -224,6 +233,7 @@ final class HlsAudioDecoder {
             onDecodeError?("直连流 URL 无效: \(url.prefix(60))")
             return
         }
+        NSLog("[BRSub] decoder linear url=\(url.prefix(90))")
         while running && !cancelled {
             let asset = AVURLAsset(url: assetURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
             waitAssetMetadata(asset)

@@ -28,6 +28,7 @@ final class SpeechRecognizer {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var active = false
+    private var feedCount = 0
     private let audioQueue = DispatchQueue(label: "com.globalbreeze.speech", qos: .userInitiated)
 
     private let sampleRate: Double = 16000
@@ -71,6 +72,10 @@ final class SpeechRecognizer {
                 dst.update(from: from, count: samples.count)
             }
             req.append(buf)
+            self.feedCount += 1
+            if self.feedCount == 1 || self.feedCount % 50 == 0 {
+                NSLog("[BRSub] ASR fed \(self.feedCount) batches, last=\(samples.count) samples")
+            }
         }
     }
 
@@ -81,6 +86,7 @@ final class SpeechRecognizer {
         let localeId = Self.localeIdentifier(for: language)
         let rec = SFSpeechRecognizer(locale: Locale(identifier: localeId))
         guard let rec else {
+            NSLog("[BRSub] ASR 不支持语言 \(language) → \(localeId)")
             onError?("不支持的识别语言: \(language)")
             onState?("unavailable", localeId)
             return
@@ -88,9 +94,11 @@ final class SpeechRecognizer {
         recognizer = rec
         active = true
         onState?("recognizing", localeId)
+        NSLog("[BRSub] ASR begin locale=\(localeId) onDevice=\(rec.supportsOnDeviceRecognition) available=\(rec.isAvailable)")
 
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
             guard let self else { return }
+            NSLog("[BRSub] ASR auth=\(status.rawValue)")
             if status == .authorized {
                 self.audioQueue.async { self.openRequest() }
             } else {
@@ -110,6 +118,7 @@ final class SpeechRecognizer {
         }
         req.shouldReportPartialResults = true   // 流式 interim
         request = req
+        NSLog("[BRSub] ASR request opened onDevice=\(req.requiresOnDeviceRecognition)")
 
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             guard let self else { return }
