@@ -11,7 +11,8 @@
 //
 // 两路解码器（按 URL 自动选择）：
 //   ① HLS（.m3u8）：拉播放列表 → 逐分片下载 → AVAssetReader 解码为 16kHz PCM
-//   ② MP3/AAC 直连流：AVAssetReader 读流式 asset，按窗口跟播
+//   ② MP3/AAC 直连流：按窗口拉取有限字节 → 本地临时文件 → AVAssetReader 解码
+//      （无限直播流用 AVURLAsset 直接读会拿不到 tracks，实测 8s 超时后仍为空）
 //
 // 线程模型：所有下载/解码在后台串行队列；PCM 回调 onPcm 在后台线程发出，
 // 调用方（LocalSubtitleBridge）只做非阻塞入队，绝不阻塞。
@@ -196,11 +197,13 @@ final class HlsAudioDecoder {
         return (data, resp)
     }
 
-    /// 单个 HLS 分片字节 → 16kHz mono float
-    private func decodeSegment(data: Data) -> [Float]? {
+    /// 单段音频字节 → 16kHz mono float
+    /// - 分片来源（HLS）：不传 ext，按 magic 自动判 ts/mp4
+    /// - 直连流窗口（linear）：显式传 mp3/m4a，避免被误判成 mp4
+    private func decodeSegment(data: Data, ext forcedExt: String? = nil) -> [Float]? {
         // AVURLAsset 识别本地文件靠扩展名：无扩展名的 TS 分片会打不开。
         // 0x47 = MPEG-TS sync byte；fMP4 分片按 .mp4 处理。
-        let ext = data.first == 0x47 ? "ts" : "mp4"
+        let ext = forcedExt ?? (data.first == 0x47 ? "ts" : "mp4")
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("brsub_\(UUID().uuidString).\(ext)")
         do { try data.write(to: tmp) } catch { return nil }
@@ -247,54 +250,77 @@ final class HlsAudioDecoder {
 
     private func runLinear(url: String) {
         guard !cancelled else { return }
-        // 真·无限直播直连流，AVAssetReader 不会自动滚动到最新。
-        // 这里用「有限窗口」策略：读完一个窗口重开 asset，保持跟播。
         guard let assetURL = URL(string: url) else {
             onDecodeError?("直连流 URL 无效: \(url.prefix(60))")
             return
         }
-        NSLog("[BRSub] decoder linear url=\(url.prefix(90))")
+        // 无限直播流不能交给 AVURLAsset：tracks 异步加载永远不 ready（实测
+        // 8s 超时后 status=failed、tracks=0）。改为周期性下载有限窗口字节，
+        // 落成带正确扩展名的临时文件，复用 HLS 分片的 AVAssetReader 解码路径。
+        let lower = url.lowercased()
+        let ext = lower.contains(".m4a") || lower.contains("audio/mp4") ? "m4a"
+                : lower.contains(".aac") || lower.contains("audio/aac") ? "aac" : "mp3"
+        NSLog("[BRSub] decoder linear url=\(url.prefix(90)) ext=\(ext)")
         while running && !cancelled {
-            let asset = AVURLAsset(url: assetURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
-            // 直播 MP3/AAC 流 tracks 加载慢，必须等加载完成再读；
-            // 旧版等 4s 超时后直接读空 tracks → 永远解不出、静默转圈。
-            let loaded = waitAssetMetadata(asset)
-            guard loaded,
-                  let track = asset.tracks.first(where: { $0.mediaType == .audio }),
-                  let reader = try? AVAssetReader(asset: asset) else {
-                NSLog("[BRSub] linear tracks 未就绪 loaded=\(loaded) tracks=\(asset.tracks.count) 重试")
+            guard let data = fetchChunk(assetURL, maxBytes: 160_000), !data.isEmpty else {
+                NSLog("[BRSub] linear chunk 下载失败，1.5s 后重试")
                 Thread.sleep(forTimeInterval: 1.5); continue
             }
-            let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.pcmSettings)
-            guard reader.canAdd(output) else { Thread.sleep(forTimeInterval: 3); continue }
-            reader.add(output)
-            guard reader.startReading() else {
-                onDecodeError?("AVAssetReader 启动失败: \(url.prefix(60))")
-                Thread.sleep(forTimeInterval: 2); continue
+            guard let pcm = decodeSegment(data: data, ext: ext), !pcm.isEmpty else {
+                NSLog("[BRSub] linear chunk 解码为空 bytes=\(data.count)")
+                Thread.sleep(forTimeInterval: 1.0); continue
             }
-            var chunk: [Float] = []
-            var cap = 0
-            while reader.status == .reading, !cancelled, cap < 80 {
-                guard let sb = output.copyNextSampleBuffer() else { break }
-                chunk.append(contentsOf: floatFromSampleBuffer(sb))
-                cap += 1
-                if chunk.count >= Int(targetRate * 3) { onPcm?(chunk); chunk.removeAll() }  // ~3s 一批
-            }
-            reader.cancelReading()
-            if !chunk.isEmpty { onPcm?(chunk) }
-            if running && !cancelled { Thread.sleep(forTimeInterval: 0.2) }  // 窗口结束，重开跟播
+            onPcm?(pcm)
+            NSLog("[BRSub] linear chunk PCM samples=\(pcm.count) bytes=\(data.count)")
+            if running && !cancelled { Thread.sleep(forTimeInterval: 0.5) }
         }
     }
 
-    /// 等 tracks 异步加载完成；返回是否真正拿到可用的音轨。
-    private func waitAssetMetadata(_ asset: AVURLAsset) -> Bool {
+    /// 从直播流拉取有限窗口（同步；本类已在后台串行队列）。
+    /// URLSession.dataTask 的 completion 要等响应体结束，无限流永不结束；
+    /// 用 delegate 边收边攒，够一个窗口就 cancel，避免InputStream对 HTTPS 直播流的不兼容。
+    private func fetchChunk(_ url: URL, maxBytes: Int) -> Data? {
+        let collector = ChunkCollector(maxBytes: maxBytes)
+        let sess = URLSession(configuration: session.configuration,
+                              delegate: collector,
+                              delegateQueue: nil)
+        defer { sess.finishTasksAndInvalidate() }
+        let task = sess.dataTask(with: url)
+        task.resume()
+        if collector.sem.wait(timeout: .now() + 25) != .success {
+            task.cancel()
+            // 超时也可能已经攒到可用窗口（慢速流），别把字节丢掉再空转一轮。
+            return collector.data.isEmpty ? nil : collector.data
+        }
+        return collector.data.isEmpty ? nil : collector.data
+    }
+
+    /// 直播流窗口收集器：收到足够字节即取消任务并放行等待线程。
+    private final class ChunkCollector: NSObject, URLSessionDataDelegate {
+        let maxBytes: Int
         let sem = DispatchSemaphore(value: 0)
-        asset.loadValuesAsynchronously(forKeys: ["tracks"]) { sem.signal() }
-        guard sem.wait(timeout: .now() + 8) == .success else { return false }
-        var err: NSError?
-        let st = asset.statusOfValue(forKey: "tracks", error: &err)
-        guard st == .loaded else { return false }
-        return !asset.tracks.isEmpty
+        var data = Data()
+        private var done = false
+
+        init(maxBytes: Int) { self.maxBytes = maxBytes }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            self.data.append(data)
+            if self.data.count >= maxBytes && !done {
+                NSLog("[BRSub] chunk 收满 bytes=\(self.data.count)")
+                done = true
+                dataTask.cancel()
+                sem.signal()
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            NSLog("[BRSub] chunk completed err=\(error?.localizedDescription ?? "nil") bytes=\(self.data.count)")
+            if !done {
+                done = true
+                sem.signal()
+            }
+        }
     }
 
     // MARK: - 工具
