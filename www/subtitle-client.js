@@ -583,7 +583,16 @@
             toast(t('subtitleLocalEnglishOnly', '端侧字幕目前仅支持英语电台'), 'info', 3000);
             stopLocal(false);
         } else if (s === 'unsupported' || s === 'error') {
-            toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
+            // 区分「设备/引擎不支持」与「iOS 语音识别未授权」：
+            // 后者是用户可修复的（去系统设置点允许），提示内容必须不同，
+            // 否则 iPhone 上弹「需 Android 8+」这种平台错配的文案。
+            var detail = ((d && d.detail) || '').toString();
+            var authDenied = /auth denied|未授权|not authorized|denied/i.test(detail);
+            if (authDenied) {
+                toast(t('subtitleLocalAuthDenied', '请在系统设置中允许「语音识别」后重试'), 'info', 4500);
+            } else {
+                toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
+            }
             stopLocal(false);
             // 端侧不可用 → 直接回落云端（云端链路已修复，缺字比没有强）
             if (localSupportsStation(currentStation()) && isEntitled()) start();

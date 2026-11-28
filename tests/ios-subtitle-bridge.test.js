@@ -80,3 +80,26 @@ describe('iOS BRLocalSubtitle shim', () => {
     expect(win.BRLocalSubtitle.getState()).toBe('ready');
   });
 });
+
+describe('端侧字幕 unsupported 提示的平台适配', () => {
+  const i18n = readFileSync(resolve(__dirname, '../www/i18n-manager.js'), 'utf8');
+  const client = readFileSync(resolve(__dirname, '../www/subtitle-client.js'), 'utf8');
+
+  it('unsupported 文案不再写死 Android 平台要求', () => {
+    const zh = i18n.match(/subtitleLocalUnsupported:\s*'([^']*)'/g) || [];
+    expect(zh.length).toBeGreaterThan(0);
+    for (const line of zh) {
+      expect(line).not.toMatch(/Android/i);
+    }
+  });
+
+  it('新增 iOS 语音识别未授权提示（中英）', () => {
+    expect(i18n).toMatch(/subtitleLocalAuthDenied:\s*'[^']*语音识别[^']*'/);
+    expect(i18n).toMatch(/subtitleLocalAuthDenied:\s*'[^']*Speech Recognition[^']*'/);
+  });
+
+  it('前端按 detail=auth denied/未授权 走授权提示分支', () => {
+    expect(client).toMatch(/authDenied\s*=\s*\/auth denied\|未授权/);
+    expect(client).toMatch(/t\('subtitleLocalAuthDenied'/);
+  });
+});
