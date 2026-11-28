@@ -711,7 +711,13 @@
             if (typeof window._stationIconResolve === 'function') {
                 var res = window._stationIconResolve(station) || {};
                 if (res.kind === 'url' && res.src) src = res.src;
-                // kind 'mono'/'app'（无图标台）→ src 留空，下方回落 App 图标（2026-11-08 用户指定）
+                // 2026-11-28（B 档出图率）：kind 'mono'（首字 monogram）→ 用服务端 monogram PNG
+                // （/proxy/monogram?name=台名，与 _favMonoDataUrl 同一视觉契约、512 落盘），
+                // 让 iOS 锁屏/控制中心「正在播放」也有辨识度（系统按 URL 直拉，data: SVG 不可用）。
+                // kind 'app'（monogram 也无可用字符）→ src 留空，下方回落 App 图标。
+                else if (res.kind === 'mono' && res.name && typeof window._favMonoUrl === 'function') {
+                    src = window._favMonoUrl(res.name);
+                }
             }
             if (!src) {
                 var o = '';

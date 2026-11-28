@@ -623,6 +623,27 @@
         // 1400：旋钮随换台转动（整圈=整份列表，一格一台；方向随换台方向）
         state.knobAngle += dir * (360 / Math.max(list.length, 1));
         setKnobAngle(false);
+        // 2026-11-28（D 档切台零等待）：切台后把目标台 + 两侧邻台的台标预热进缓存，
+        // 下一档左右滑/上下滑切台时图标已在 _BRFavMem/本地盘 → 首帧直出，无「先默认图后跳台标」
+        _prefetchNeighbors(list, n);
+    }
+
+    /**
+     * D 档：切台后预热 ±1 邻台的台标（window._prefetchStationIcons 双通道：
+     * 服务端就地生成 + 域根猜测探测）。探测幂等+限并发；列表短（<3）跳过避免探到自身。
+     * @param {Array} list  当前序列（activeList()）
+     * @param {number} idx  目标台在序列里的下标
+     */
+    function _prefetchNeighbors(list, idx) {
+        if (!list || list.length < 3 || typeof window._prefetchStationIcons !== 'function') return;
+        var n = list.length;
+        try { window._prefetchStationIcons(list[idx]); } catch (e) {}
+        for (var d = 1; d <= 1; d++) {
+            var k1 = (idx + d) % n, k2 = (idx - d + n) % n;
+            if (k1 === idx || k2 === idx) continue;   // 列表过短时邻位=自身，跳过
+            try { window._prefetchStationIcons(list[k1]); } catch (e) {}
+            try { window._prefetchStationIcons(list[k2]); } catch (e) {}
+        }
     }
     /**
      * 旋钮转角。
@@ -1133,8 +1154,10 @@
             requestClose();
         });
         // 🔴 无图标/图标加载失败 → 直接落 APP 图标（与 _stationIconResolve 终态一致）
+        // 2026-11-28：data: monogram 加载失败不再回 APP 图标（monogram 是本地生成的 SVG，
+        // 失败意味着 WebView 不支持 SVG dataURL，此时整站 monogram 都不可用，交给各入口自行回落）
         el.art.addEventListener('error', function () {
-            if (el.art && el.art.getAttribute('src') !== 'app-icon.png') el.art.src = 'app-icon.png';
+            if (el.art && el.art.getAttribute('src') && !/^data:/.test(el.art.getAttribute('src')) && el.art.getAttribute('src') !== 'app-icon.png') el.art.src = 'app-icon.png';
         });
         el.prev.addEventListener('click', function (e) { e.stopPropagation(); stepStation(-1); });
         el.next.addEventListener('click', function (e) { e.stopPropagation(); stepStation(1); });
@@ -1522,7 +1545,15 @@
             var artBk = window._favBgKeyOf ? window._favBgKeyOf(st) : '';
             if (artBk) el.art.setAttribute('data-fav-bgkey', artBk);
         } catch (e) {}
+        // 2026-11-28（B 档出图率）：monogram 台打 data-fav-mono（台名），图标全败时
+        // _faviconLoadError → _favFinalFallback 优先出 monogram 而非直接 APP 图标
+        try {
+            var artMn = stationName(st);
+            if (res && res.kind === 'mono') el.art.setAttribute('data-fav-mono', artMn);
+        } catch (e) {}
         el.name.textContent = stationName(st);
+        // 2026-11-28：monogram（首字+渐变 SVG dataURL）同样可当背景图——无图台不再是纯黑底
+        // （dataURL 进 CSS url() 合法；WebView 不支持 data: SVG 时 art 的 error 兜底会处理）
         if (res && res.kind !== 'app') el.bg.style.backgroundImage = 'url("' + src + '")';
         else el.bg.style.backgroundImage = '';
         el.infoName.textContent = stationName(st);

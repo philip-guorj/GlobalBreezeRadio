@@ -355,13 +355,15 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
         // P2-⑤ 记忆命中：上一轮最终来源（已落盘的本地静态图标）→ 直出，不重探不 404
         src = memHit; stage = 'mem'; remote = true;
     } else if (memMono) {
-        // P2-⑤ 记忆已确认「无图标」（上一轮全来源失败，7 天记忆）→ 直接 APP 图标首帧，
-        // 整条失败链（local 404 / proxy 404 / 候选 404）全部不重放 → 失败台不再反复 404
-        //（2026-11-08 用户指定：无图标台不再出字母图标，统一落 APP 图标）
-        src = 'app-icon.png';
+        // P2-⑤ 记忆已确认「无图标」（上一轮全来源失败，7 天记忆）→ 直接 monogram 首帧（秒显、零网络），
+        // 整条失败链（local 404 / proxy 404 / 候选 404）全部不重放 → 失败台不再反复 404。
+        // 2026-11-28（B 档出图率）：终态从 APP 图标改为首字 monogram（台名首字+渐变，确定性生成），
+        // 让无图台也有辨识度；后台探测 7 天 TTL 过期后重探，拿到真台标仍会升级。
+        var _mnM = _favStationName(station);
+        var _monoM = (_mnM && typeof window._favMonoDataUrl === 'function') ? window._favMonoDataUrl(_mnM) : '';
+        src = _monoM || 'app-icon.png';
         // 不启动后台探测：结论在记忆里，7 天 TTL 过期后自动重探
-    } else if (local) {
-        // 本地已缓存图标优先（nginx 静态直出，命中即返回）
+    } else if (local) {        // 本地已缓存图标优先（nginx 静态直出，命中即返回）
         src = local; stage = 'local'; remote = true;
     } else if (ok && !_favIsFailed(favicon)) {
         // 未命中本地缓存：统一走服务端按需代理（/proxy/icon 抓取+转PNG+落盘，
@@ -375,10 +377,13 @@ window._faviconImgTag = function(favicon, cls, alt, style, station) {
         }
         remote = true;
     } else if ((cands = _faviconGuessCands(favicon, station)).length) {
-        // 空 favicon 台 / 死源台：先秒显 APP 图标（0ms、不空白）；
+        // 空 favicon 台 / 死源台：先秒显 monogram（0ms、不空白、有辨识度）；
         // 候选后台探测（限并发池 + 每级 4s 短超时），成功"升级"成真台标；
-        // 全败停留 APP 图标 + 'mono' 记忆（下次渲染不再重探）。
-        src = 'app-icon.png';
+        // 全败停留 monogram + 'mono' 记忆（下次渲染不再重探）。
+        // 2026-11-28（B 档出图率）：首帧从 APP 图标改为首字 monogram
+        var _mnC = _favStationName(station);
+        var _monoC = (_mnC && typeof window._favMonoDataUrl === 'function') ? window._favMonoDataUrl(_mnC) : '';
+        src = _monoC || 'app-icon.png';
         if (bgKey) window._faviconBgStart(favicon, station);
     }
     var html = '<img class="' + (cls || '') + '" src="' + src + '"';
@@ -475,7 +480,16 @@ window._stationIconResolve = function(station) {
         }
     }
     var name = (typeof _favStationName === 'function') ? _favStationName(station) : '';
-    // 2026-11-08 用户指定：无图标台不再出字母图标，终态统一 APP 图标（页面/迷你栏/通知栏三处一致）
+    // 2026-11-28（B 档出图率）：无图标台不再直接落 APP 图标——先出首字 monogram
+    // （台名首字 + 台名 hash 渐变，_favMonoDataUrl 确定性生成，零网络请求），
+    // 让无图台也有辨识度；后台探测链拿到真台标后由 _faviconLoadOk 正常回填。
+    // 记忆系统 _BRFavMem 不写 data: 源（_faviconLoadOk 只写真 http(s) 源），
+    // 所以 monogram 不会把「无图标」锁成 30 天真源，真图标台后续补到仍会升级。
+    if (name && typeof window._favMonoDataUrl === 'function') {
+        var mono = window._favMonoDataUrl(name);
+        if (mono) return { src: mono, kind: 'mono', name: name };
+    }
+    // 2026-11-08 用户指定：monogram 也无可用字符时，终态统一 APP 图标
     return { src: 'app-icon.png', kind: 'app', name: name };
 };
 
@@ -611,11 +625,24 @@ function _favFinalFallback(img) {
     var real0 = _favHasRealIcon(orig0);
     try { if (!real0) _favMarkFail(orig0 || img.src); } catch (e) { /* ignore */ }
     try { img.setAttribute('data-fav-settled', '1'); } catch (e) { /* ignore */ }
+    // 2026-11-28（B 档出图率）：全败终态不再直接落 APP 图标——先出 monogram（台名首字+渐变，
+    // 确定性生成、零网络），让无图台也有辨识度；后台探测拿到真台标后由 load 监听正常升级。
+    // monogram dataURL 不会被 _BRFavMem 写进记忆（只写真 http(s) 源），所以不锁死后续升级。
+    var _mn = '';
+    try { _mn = img.getAttribute('data-fav-mono') || ''; } catch (e) {}
+    // 2026-11-28（B 档出图率）：「真实图标台」抓取全败时只本渲染出 monogram、不写 'mono' 锁
+    //（瞬态抓取失败不得把原台标锁 7 天，下次渲染重走正常链路）；
+    // 「无真实图标台」且 monogram 也无可用字符 → 写 'mono' 记忆（7 天不再重探）+ APP 图标兜底。
+    var _monoUrl = (_mn && typeof window._favMonoDataUrl === 'function') ? window._favMonoDataUrl(_mn) : '';
     try {
         var bk = img.getAttribute('data-fav-bgkey');
-        if (bk && window._BRFavMem && !real0) window._BRFavMem.set(bk, 'mono');
+        if (bk && window._BRFavMem && !real0 && !_monoUrl) window._BRFavMem.set(bk, 'mono');
     } catch (e) { /* ignore */ }
-    try { if (img.src !== 'app-icon.png') img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
+    if (_monoUrl) {
+        try { img.src = _monoUrl; } catch (e) { try { img.src = 'app-icon.png'; } catch (e2) { /* ignore */ } }
+    } else {
+        try { if (img.src !== 'app-icon.png') img.src = 'app-icon.png'; } catch (e) { /* ignore */ }
+    }
 }
 window._faviconLoadError = function(img) {
     if (_faviconAdvance(img)) return;   // 还有下一级来源可试
@@ -683,17 +710,23 @@ window._faviconBindImg = function(img, favicon, station) {
         if (_mn0) img.setAttribute('data-fav-mono', _mn0);
     } catch (e) { /* ignore */ }
     if (!startSrc) {
-        // 空 favicon 台（或无可用来源）：秒显 APP 图标（2026-11-08 用户指定不再出字母图标）；
-        // 首帧 load 完成时若后台升级已到货，直接换真台标
+        // 空 favicon 台 / 无可用来源：首帧走 monogram 与否由记忆决定——
+        // 2026-11-28（B 档出图率）：未确认无图标（无 'mono' 记忆）→ 秒显 monogram（台名首字+渐变，
+        // 有辨识度、零网络），后台探测拿到真台标后由 load 监听直接升级；
+        // 已确认无图标（'mono' 记忆，7 天）→ 也出 monogram（同一首字同一底色，与探测失败终态一致）。
+        // 两者都优先 monogram，monogram 也无可用字符才落 APP 图标。
+        var _mn2 = _favStationName(station);
+        var _mono2 = (_mn2 && typeof window._favMonoDataUrl === 'function') ? window._favMonoDataUrl(_mn2) : '';
         try {
-            img.src = 'app-icon.png';
+            img.src = _mono2 || 'app-icon.png';
+            if (bgKey) window._faviconBgStart(favicon, station);   // 未确认台启动后台探测；已确认台内部查记忆直接返回
             window._faviconBgApplyToImg(img);
             // 监听器只绑一次（重绑不清会累积，旧监听按残留 bgkey 覆盖新台图标）
             if (!img._favBgLoadBound) {
                 img._favBgLoadBound = true;
                 img.addEventListener('load', function() { window._faviconBgApplyToImg(img); }, false);
             }
-        } catch (e) { try { img.src = 'app-icon.png'; } catch (e2) { /* ignore */ } }
+        } catch (e) { try { img.src = _mono2 || 'app-icon.png'; } catch (e2) { /* ignore */ } }
         return;
     }
     try {
@@ -818,6 +851,22 @@ window._prefetchStationIcon = function(favicon) {
     return promise;
 };
 
+// 2026-11-28（D 档切台零等待）：切台前预热目标台/邻台的台标。
+// 双通道：① 服务端「就地生成」/api/v1/icon（落盘 /icons/<hash>.png，静态直出最快）；
+//         ② 域根猜测探测 _faviconBgStart（写 _BRFavMem 记忆，卡片首帧直出）。
+// 两者都幂等+限并发，重复调用无副作用。极简页 stepStation 切台时调用本函数。
+window._prefetchStationIcons = function(st) {
+    if (!st) return;
+    try {
+        var fav = st.favicon || '';
+        if (fav && /^https?:\/\//i.test(fav) && !/\.svg($|\?)/i.test(fav)) {
+            // 服务端就地生成（非 SVG；SVG 走 /proxy/audio 栅格化通道，由 _faviconBgStart 候选覆盖）
+            if (typeof window._prefetchStationIcon === 'function') window._prefetchStationIcon(fav);
+        }
+        // 域根猜测 + 本地图标探测（覆盖空字段台/死源台）
+        if (typeof window._faviconBgStart === 'function') window._faviconBgStart(fav, st);
+    } catch (e) { /* 静默：预热失败不影响主流程 */ }
+};
 /**
  * 刷新页面上所有「来源为此 favicon」的图标，切到本地路径。
  * 真实标记：_faviconImgTag 生成的 <img> 带 data-fav-orig（原始 favicon）。
