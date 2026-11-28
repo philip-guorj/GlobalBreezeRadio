@@ -174,6 +174,11 @@ public class MainActivity extends BridgeActivity {
         WebView wv = getBridge().getWebView();
         if (wv != null) {
             wv.resumeTimers();
+            // 进后台前给前端 200ms 把「字幕使用时长」等增量埋点 flush 出去
+            // （JS 在 visibilitychange → BRSub.onAppBackground() 里发请求）。
+            wv.evaluateJavascript(
+                "try{window.BRSub&&window.BRSub.onAppBackground&&window.BRSub.onAppBackground();}"
+                + "catch(e){}", null);
         }
     }
     

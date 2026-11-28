@@ -41,6 +41,8 @@
         localMode: false,    // 2026-11-24：旗舰机端侧字幕（无网络/无鉴权）
         localGotText: false, // 端侧是否已经吐出过一句真实字幕
         localDownloading: false,
+        _subLastReported: 0, // 字幕时长上报的增量游标（已上报到的秒数）
+        lastSubReportAt: 0, // 上次心跳上报时间戳（ms），tick 里每 30s 一次
         shownAt: 0,
         lastSn: 0,
         failures: 0,
@@ -566,6 +568,8 @@
         stopVisWatch();
         st.on = false;
         st.startedAt = 0;
+        st._subLastReported = 0;
+        st.lastSubReportAt = 0;
         st.localMode = false;
         st.localTrans = '';
         st.localOrig = '';
@@ -773,6 +777,7 @@
     function start() {
         var station = currentStation();
         if (!station) return;
+        st._subLastReported = 0;
         var rawUrl = station.url_resolved || station.url || '';
         var pref = hlsPrefer(station);
         // MP3 主条目 + 有 HLS 变体：先切到 HLS 变体（同一路节目），否则没法对齐
@@ -802,6 +807,7 @@
         st.snOffset = 3;
         st.nativeEdgeMs = 0;
         st.startedAt = Date.now();
+        st._subLastReported = 0;
         // HLS 低延迟：字幕开启时播放器贴近直播边缘（3→1 个分片），关闭字幕时恢复。
         // 代价：弱网抗抖动缓冲变浅（约 13s → 7s），换字幕延迟 19s → ~10s。
         if (isHls) applyHlsLowLatency(true);
@@ -882,21 +888,31 @@
         }, 500);
     }
 
-    /** 字幕使用时长上报：复用已有 user-behavior 埋点通道（window.trackBehavior.event），
-        feature='subtitle_use'，meta 存 {durationSec, stationId, localMode}。
-        上报时机：字幕关闭时（stop/stopLocal），不是开启时——避免把"开了又立刻关"算成有效使用。 */
-    function _reportSubtitleUse() {
-        if (!st.startedAt) return;
-        var sec = Math.round((Date.now() - st.startedAt) / 1000);
+    /** 字幕使用时长上报（30s 心跳增量版）：复用已有 user-behavior 埋点通道。
+     *  只报「距上次上报之后新增的秒数」，管理台按天 SUM(durationSec) 即为使用总时长——
+     *  不依赖「用户关闭字幕」，杀 App / 进后台 / 没关就退出的使用量不再丢。
+     *  flush 时机：① tick 每 30s  ② 关闭字幕（stop/stopLocal 结算） ③ 进后台（onAppBackground）。 */
+    function _reportSubtitleUse(flushAll) {
+        if (!st.on || !st.startedAt) return;
+        var total = Math.round((Date.now() - st.startedAt) / 1000);
+        var inc = total - (st._subLastReported || 0);
+        if (inc <= 0) return;
+        st._subLastReported = flushAll ? total : total; // 心跳与 flush 都推进游标到 total
         try {
             var ev = window.trackBehavior && window.trackBehavior.event;
             if (ev) ev('subtitle_use', st.stationId, {
-                durationSec: sec,
+                durationSec: inc,
                 stationId: st.stationId,
                 localMode: !!st.localMode,
+                heartbeat: !flushAll,
             });
         } catch (e) { /* fire-and-forget */ }
     }
+
+    /** 原生桥 onAppBackground（MainActivity.onPause 调）：进后台前 flush 一次剩余增量 */
+    window.BRSub = {
+        onAppBackground: function () { _reportSubtitleUse(true); },
+    };
 
     function stop(notify) {
         // 端侧字幕：走本地清理（停原生采集 + 清双行缓存）
@@ -904,6 +920,8 @@
         _reportSubtitleUse();
         st.on = false;
         st.startedAt = 0;
+        st._subLastReported = 0;
+        st.lastSubReportAt = 0;
         stopTimers();
         stopVisWatch();
         st.pending = [];
@@ -1024,6 +1042,11 @@
         var a = audioEl();
         if (!a) return;
         if (!isPlayingNow()) return; // 暂停不清屏，恢复后继续
+        // 字幕使用时长：每 30s 上报一次增量（心跳式；后台/关闭另有 flush，管理台 SUM 聚合）
+        if (st.startedAt && Date.now() - (st.lastSubReportAt || 0) >= 30000) {
+            st.lastSubReportAt = Date.now();
+            _reportSubtitleUse(false);
+        }
         var f = fragAtPlayback();
         var sn = currentSn();
         if (!sn) return;

@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1781 | 7.19.5 | 2026-11-28 | patch | **字幕使用时长改心跳式上报**（用户指令：tick 每 30s 记一次增量 + 原生桥 onAppBackground flush）：旧实现只在「关闭字幕」时发一次全量时长，杀 App / 进后台 / 没关就退出 → 使用量系统性丢失（11-27/11-28 字幕趋势图为 0 即此原因）。改：① `tick()` 每 30s 上报「距上次上报的增量秒数」（`_subLastReported` 游标，管理台按天 SUM 即总时长）；② `MainActivity.onPause` evaluateJavascript `window.BRSub.onAppBackground()` → 进后台前 flush 剩余增量；③ stop/stopLocal 关闭时结算尾段。原生改动需重新构建 APK 才生效（纯前端部分热更即有心跳） |
 | 1780 | 7.19.4 | 2026-11-28 | patch | 修「车机模式在手机上误开导致底部导航被压扁」（图标消失、只剩文字下半截 + 白块错位）：放大规则收进 `@media (min-width:900px)`，`.bottom-nav` 固定 height 改 min-height；手机竖屏只保留禁 3D/高对比 |
 | 1779 | 7.19.3 | 2026-11-28 | patch | 车机模式（第 1 层）：横屏大屏上车壳——左右双栏（左列表 + 右极简播放页，复用 1570 主界面双栏）+ 触控目标/字号放大 + 禁 3D 翻面；纯前端可热更，`?car=1` / 「我的 → 收听模式 → 车机模式」开关 / PureListen.setCarMode 进入 |
 | 1778 | 7.19.2 | 2026-11-28 | patch | 电台图标 B+D：无图台出图率提升（首字 monogram 兜底，页面/迷你栏/极简页/锁屏同源）+ 切台前预热邻台台标（消除切台图标闪烁） |
