@@ -207,19 +207,39 @@ final class HlsAudioDecoder {
         defer { try? FileManager.default.removeItem(at: tmp) }
 
         let asset = AVURLAsset(url: tmp)
-        guard let track = asset.tracks.first(where: { $0.mediaType == .audio }),
-              let reader = try? AVAssetReader(asset: asset) else { return nil }
+        // TS 分片没有 moov 头，asset.tracks 同步读常为空 → 必须等异步加载。
+        // 裸mpeg-ts 的 tracks 也让 AVAssetReader 很难识别，下面按结果分流。
+        let sem = DispatchSemaphore(value: 0)
+        asset.loadValuesAsynchronously(forKeys: ["tracks"]) { sem.signal() }
+        _ = sem.wait(timeout: .now() + 5)
+        var statusErr: NSError?
+        let status = asset.statusOfValue(forKey: "tracks", error: &statusErr)
+        let allTracks = asset.tracks
+        NSLog("[BRSub] decodeSegment ext=\(ext) bytes=\(data.count) tracksStatus=\(status.rawValue) tracks=\(allTracks.count) err=\(statusErr?.localizedDescription ?? "nil")")
+        guard let track = allTracks.first(where: { $0.mediaType == .audio }),
+              let reader = try? AVAssetReader(asset: asset) else {
+            NSLog("[BRSub] decodeSegment 无音轨或 reader 创建失败")
+            return nil
+        }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.pcmSettings)
-        guard reader.canAdd(output) else { return nil }
+        guard reader.canAdd(output) else { NSLog("[BRSub] decodeSegment canAdd=false"); return nil }
         reader.add(output)
-        guard reader.startReading() else { return nil }
+        guard reader.startReading() else {
+            NSLog("[BRSub] decodeSegment startReading=false error=\(String(describing: reader.error))")
+            return nil
+        }
 
         var out: [Float] = []
+        var buffers = 0
         while reader.status == .reading {
             guard let buf = output.copyNextSampleBuffer() else { break }
+            buffers += 1
             out.append(contentsOf: floatFromSampleBuffer(buf))
         }
+        let finalStatus = reader.status.rawValue
+        let finalErr = reader.error?.localizedDescription ?? "nil"
         reader.cancelReading()
+        NSLog("[BRSub] decodeSegment buffers=\(buffers) samples=\(out.count) status=\(finalStatus) err=\(finalErr)")
         return out.isEmpty ? nil : out
     }
 
@@ -236,11 +256,14 @@ final class HlsAudioDecoder {
         NSLog("[BRSub] decoder linear url=\(url.prefix(90))")
         while running && !cancelled {
             let asset = AVURLAsset(url: assetURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: false])
-            waitAssetMetadata(asset)
-            guard let track = asset.tracks.first(where: { $0.mediaType == .audio }),
+            // 直播 MP3/AAC 流 tracks 加载慢，必须等加载完成再读；
+            // 旧版等 4s 超时后直接读空 tracks → 永远解不出、静默转圈。
+            let loaded = waitAssetMetadata(asset)
+            guard loaded,
+                  let track = asset.tracks.first(where: { $0.mediaType == .audio }),
                   let reader = try? AVAssetReader(asset: asset) else {
-                onDecodeError?("AVAssetReader 打开失败: \(url.prefix(60))")
-                Thread.sleep(forTimeInterval: 3); continue
+                NSLog("[BRSub] linear tracks 未就绪 loaded=\(loaded) tracks=\(asset.tracks.count) 重试")
+                Thread.sleep(forTimeInterval: 1.5); continue
             }
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.pcmSettings)
             guard reader.canAdd(output) else { Thread.sleep(forTimeInterval: 3); continue }
@@ -263,10 +286,15 @@ final class HlsAudioDecoder {
         }
     }
 
-    private func waitAssetMetadata(_ asset: AVURLAsset) {
+    /// 等 tracks 异步加载完成；返回是否真正拿到可用的音轨。
+    private func waitAssetMetadata(_ asset: AVURLAsset) -> Bool {
         let sem = DispatchSemaphore(value: 0)
         asset.loadValuesAsynchronously(forKeys: ["tracks"]) { sem.signal() }
-        _ = sem.wait(timeout: .now() + 4)   // 直播流常超时，超时后继续
+        guard sem.wait(timeout: .now() + 8) == .success else { return false }
+        var err: NSError?
+        let st = asset.statusOfValue(forKey: "tracks", error: &err)
+        guard st == .loaded else { return false }
+        return !asset.tracks.isEmpty
     }
 
     // MARK: - 工具

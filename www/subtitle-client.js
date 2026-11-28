@@ -55,6 +55,7 @@
      *  若改回 showToast，会把十几处历史静默化调用一并复活。这里只影响字幕本身。
      *  颜色沿用 .br-toast 的四色约定（success/warning/error/info），不引入新样式。 */
     var _subToastEl = null, _subToastTimer = 0;
+    var _firstCaptionTimer = 0;   // 云端字幕首字超时：避免「字幕加载中…」无限转圈
     function toast(msg, type, ms) {
         if (!msg) return;
         try {
@@ -778,6 +779,16 @@
         st.pollTimer = setInterval(poll, POLL_MS);
         st.tickTimer = setInterval(tick, TICK_MS);
         startVisWatch();
+        // 云端字幕首字超时：30s 还没有任何一句上屏就停掉并提示，
+        // 不再让用户对着「字幕加载中…」无限等待（如服务端 playlist_failed）。
+        clearTimeout(_firstCaptionTimer);
+        _firstCaptionTimer = setTimeout(function () {
+            _firstCaptionTimer = 0;
+            if (!st.on || st.localMode || st.shownSn) return;
+            if (!isPlayingNow()) return;   // 暂停中不算失败
+            stop(false);
+            toast(t('subtitleServiceBusy', '字幕服务暂时不可用，稍后重试'), 'info', 3200);
+        }, 30000);
         poll();
     }
 
@@ -875,6 +886,7 @@
     function stopTimers() {
         if (st.pollTimer) { clearInterval(st.pollTimer); st.pollTimer = null; }
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
+        if (_firstCaptionTimer) { clearTimeout(_firstCaptionTimer); _firstCaptionTimer = 0; }
     }
 
     function poll() {
@@ -930,13 +942,27 @@
             .then(function (j) {
                 if (!st.on || reqUrl !== st.url) return;
                 if (!j || !j.supported) {
-                    if (j && j.reason === 'daily_quota') {
+                    var reason = (j && j.reason) || '';
+                    // 额度用完：明确提示并停（永久性，重试无意义）
+                    if (reason === 'daily_quota') {
                         stop(false);
                         toast(t('subtitleQuotaOut', '今日字幕额度已用完，明天再来'), 'info', 3500);
                         return;
                     }
+                    // 永久性不支持（URL/域名/无分片）：该台确实出不了字幕
+                    var permanent = /origin_not_allowed|missing_url|url_not_allowed|no_segments/.test(reason);
+                    // 临时性失败（服务端拉流失败/内部错误）：多容忍几轮，提示服务不可用
+                    var transient = /playlist_failed|internal|^timeout$/.test(reason);
                     st.unsupported = (st.unsupported || 0) + 1;
-                    if (st.unsupported >= 3) { stop(false); toast(t('subtitleUnsupported', '该电台暂不支持字幕')); }
+                    var limit = transient ? 12 : 3;   // 临时失败容忍 ~10s，永久失败 ~2.4s
+                    if (st.unsupported >= limit) {
+                        stop(false);
+                        if (transient) {
+                            toast(t('subtitleServiceBusy', '字幕服务暂时不可用，稍后重试'), 'info', 3200);
+                        } else {
+                            toast(t('subtitleUnsupported', '该电台暂不支持字幕'));
+                        }
+                    }
                     return;
                 }
                 st.failures = 0;
@@ -987,6 +1013,7 @@
             st.shown = c;
             st.shownSn = c.sn;
             st.shownAt = Date.now();
+            if (_firstCaptionTimer) { clearTimeout(_firstCaptionTimer); _firstCaptionTimer = 0; }
             showOverlay(c.translation, c.text);
         }
     }

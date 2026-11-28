@@ -103,3 +103,25 @@ describe('端侧字幕 unsupported 提示的平台适配', () => {
     expect(client).toMatch(/t\('subtitleLocalAuthDenied'/);
   });
 });
+
+describe('云端字幕失败不再无限转圈', () => {
+  const i18n = readFileSync(resolve(__dirname, '../www/i18n-manager.js'), 'utf8');
+  const client = readFileSync(resolve(__dirname, '../www/subtitle-client.js'), 'utf8');
+
+  it('新增「字幕服务暂时不可用」文案（中英）', () => {
+    expect(i18n).toMatch(/subtitleServiceBusy:\s*'[^']*字幕服务暂时不可用[^']*'/);
+    expect(i18n).toMatch(/subtitleServiceBusy:\s*'[^']*temporarily unavailable[^']*'/);
+  });
+
+  it('supported:false 按 reason 区分永久/临时失败', () => {
+    expect(client).toMatch(/origin_not_allowed\|missing_url\|url_not_allowed\|no_segments/);
+    expect(client).toMatch(/playlist_failed\|internal/);
+    expect(client).toMatch(/transient\s*\?\s*12\s*:\s*3/);
+  });
+
+  it('有云端字幕首字超时 watchdog 并在首句上屏时清除', () => {
+    expect(client).toMatch(/_firstCaptionTimer/);
+    expect(client).toMatch(/_firstCaptionTimer\s*=\s*setTimeout/);
+    expect(client).toMatch(/if \(_firstCaptionTimer\) \{ clearTimeout\(_firstCaptionTimer\); _firstCaptionTimer = 0; \}/);
+  });
+});
