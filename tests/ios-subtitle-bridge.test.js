@@ -102,6 +102,16 @@ describe('端侧字幕 unsupported 提示的平台适配', () => {
     expect(client).toMatch(/authDenied\s*=\s*\/auth denied\|未授权/);
     expect(client).toMatch(/t\('subtitleLocalAuthDenied'/);
   });
+
+  it('新增「端侧引擎暂时不可用」文案（中英）', () => {
+    expect(i18n).toMatch(/subtitleLocalEngineBusy:\s*'[^']*端侧字幕引擎暂时不可用[^']*'/);
+    expect(i18n).toMatch(/subtitleLocalEngineBusy:\s*'[^']*engine temporarily unavailable[^']*'/);
+  });
+
+  it('session error / recognizer 初始化失败不再误报设备不支持', () => {
+    expect(client).toMatch(/engineBusy\s*=\s*\/session error\|recognizer\|识别会话\|引擎/);
+    expect(client).toMatch(/t\('subtitleLocalEngineBusy'/);
+  });
 });
 
 describe('云端字幕失败不再无限转圈', () => {

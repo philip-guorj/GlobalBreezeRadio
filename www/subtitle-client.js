@@ -589,8 +589,13 @@
             // 否则 iPhone 上弹「需 Android 8+」这种平台错配的文案。
             var detail = ((d && d.detail) || '').toString();
             var authDenied = /auth denied|未授权|not authorized|denied/i.test(detail);
+            // 识别会话初始化失败（模拟器常见 "session error" / "Failed to initialize recognizer"）
+            // 是可恢复的引擎故障，不是设备不支持；必须单独提示，否则用户会以为手机没这功能。
+            var engineBusy = /session error|recognizer|识别会话|引擎/i.test(detail);
             if (authDenied) {
                 toast(t('subtitleLocalAuthDenied', '请在系统设置中允许「语音识别」后重试'), 'info', 4500);
+            } else if (engineBusy) {
+                toast(t('subtitleLocalEngineBusy', '端侧字幕引擎暂时不可用，正在尝试云端字幕'), 'info', 4000);
             } else {
                 toast(t('subtitleLocalUnsupported', '本设备暂不支持端侧字幕'), 'info', 4000);
             }
