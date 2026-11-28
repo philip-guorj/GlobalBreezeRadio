@@ -2757,6 +2757,10 @@
         if (_carOn) {
             // 车机：登录了就进左右双栏；未登录等 br:auth-changed 再补
             enterMainSplit();
+        } else {
+            // 关车机 = 退出车机壳：清分栏意图回到单栏（要双栏可再点迷你栏箭头）
+            if (_mainSplitActive) _mainSplitActive = false;
+            applyMainSplit();
         }
     }
     function setCarMode(on) {
