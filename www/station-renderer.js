@@ -867,6 +867,21 @@ window._prefetchStationIcons = function(st) {
         if (typeof window._faviconBgStart === 'function') window._faviconBgStart(fav, st);
     } catch (e) { /* 静默：预热失败不影响主流程 */ }
 };
+
+// 2026-11-28（D 档）：极简页切台时预热「下一档将切到的台」的台标。
+// stepStation 切到 list[n] 后调用本函数（list, n），预热 list[n] 自身 + list[n±1]。
+// 预热成功 → _BRFavMem/local 缓存命中 → 下一档左右滑/上下滑切台时首帧直出，
+// 消除「先默认图后跳台标」的闪烁。
+window._prefetchAdjacentIcons = function(list, idx) {
+    if (!list || !list.length) return;
+    var n = list.length;
+    // 目标台自身（切过去那一刻需要）
+    if (list[idx]) { try { window._prefetchStationIcons(list[idx]); } catch (e) {} }
+    // 两侧邻台（再切一档时覆盖两个方向）
+    var k1 = (idx + 1) % n, k2 = (idx - 1 + n) % n;
+    if (n > 2 && list[k1] && k1 !== idx) { try { window._prefetchStationIcons(list[k1]); } catch (e) {} }
+    if (n > 2 && list[k2] && k2 !== idx) { try { window._prefetchStationIcons(list[k2]); } catch (e) {} }
+};
 /**
  * 刷新页面上所有「来源为此 favicon」的图标，切到本地路径。
  * 真实标记：_faviconImgTag 生成的 <img> 带 data-fav-orig（原始 favicon）。

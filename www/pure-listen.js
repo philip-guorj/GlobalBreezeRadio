@@ -635,6 +635,11 @@
      * @param {number} idx  目标台在序列里的下标
      */
     function _prefetchNeighbors(list, idx) {
+        // 统一交给 station-renderer 的 _prefetchAdjacentIcons（含目标台自身 + ±1 邻台）
+        if (typeof window._prefetchAdjacentIcons === 'function') {
+            window._prefetchAdjacentIcons(list, idx);
+            return;
+        }
         if (!list || list.length < 3 || typeof window._prefetchStationIcons !== 'function') return;
         var n = list.length;
         try { window._prefetchStationIcons(list[idx]); } catch (e) {}
