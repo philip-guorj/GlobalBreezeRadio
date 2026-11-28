@@ -8621,30 +8621,38 @@ html.br-car-mode {
     --car-scale: 1.35;
 }
 
-/* ① 左栏：触控目标与间距放大（站卡片/导航/搜索/底部 tab） */
-html.br-car-mode .station-card,
-html.br-car-mode .category-card { padding: 14px; }
-html.br-car-mode .station-card .rec-name,
-html.br-car-mode .category-card .card-title { font-size: calc(15px * var(--car-scale)); }
-html.br-car-mode .bottom-nav { height: 84px; }
-html.br-car-mode .bottom-nav .nav-item { min-height: 84px; }
-html.br-car-mode .sticky-header { padding: 12px; }
-html.br-car-mode .search-input,
-html.br-car-mode .br-search input { min-height: 56px; font-size: calc(16px * var(--car-scale)); }
-html.br-car-mode .category-tab { min-height: 56px; font-size: calc(14px * var(--car-scale)); }
+/* ① 放大：只在真·车机大屏生效（≥900px 宽）。
+   ⚠️ 2026-11-28 真机事故：这些规则原先无媒体查询，手机上误开「车机模式」时
+   .bottom-nav 被 height:84px 钉死，加上底部安全区（手势条 34px）后内容区只剩
+   ~44px，`.nav-item`(84px) 居中溢出上下各 20px → 图标被裁没、只剩文字下半截
+   + active 背景白块错位。车机屏最小 1024 宽，900px 门槛不会漏掉任何真车机；
+   手机竖屏（<900）只保留 ②③（禁 3D / 高对比），不做尺寸放大。 */
+@media (min-width: 900px) {
+    html.br-car-mode .station-card,
+    html.br-car-mode .category-card { padding: 14px; }
+    html.br-car-mode .station-card .rec-name,
+    html.br-car-mode .category-card .card-title { font-size: calc(15px * var(--car-scale)); }
+    /* 用 min-height 不用 height：固定高 + safe-area padding 会把内容压扁（见上） */
+    html.br-car-mode .bottom-nav { min-height: 84px; height: auto; }
+    html.br-car-mode .bottom-nav .nav-item { min-height: 68px; }
+    html.br-car-mode .sticky-header { padding: 12px; }
+    html.br-car-mode .search-input,
+    html.br-car-mode .br-search input { min-height: 56px; font-size: calc(16px * var(--car-scale)); }
+    html.br-car-mode .category-tab { min-height: 56px; font-size: calc(14px * var(--car-scale)); }
 
-/* ① 右栏：播放控件放大（播放大圆钮 / 前后台 / 收藏 / 定时 / CC） */
-html.br-car-mode .pl-view.pl-embed {
-    --pl-dial-size: min(calc(var(--br-split-right) * 0.78), 420px);
+    /* 右栏：播放控件放大（播放大圆钮 / 前后台 / 收藏 / 定时 / CC） */
+    html.br-car-mode .pl-view.pl-embed {
+        --pl-dial-size: min(calc(var(--br-split-right) * 0.78), 420px);
+    }
+    html.br-car-mode .pl-view.pl-embed .pl-name { font-size: calc(21px * var(--car-scale)); }
+    html.br-car-mode .pl-view.pl-embed .pl-play { width: 116px; height: 116px; }
+    html.br-car-mode .pl-view.pl-embed .pl-ctl svg { width: 34px; height: 34px; }
+    html.br-car-mode .pl-view.pl-embed .pl-sub-ctl { min-width: 64px; min-height: 64px; }
+    html.br-car-mode .pl-view.pl-embed .pl-sub-ctl svg { width: 30px; height: 30px; }
+    html.br-car-mode .pl-view.pl-embed .pl-dots { width: 220px; }
+    html.br-car-mode .pl-view.pl-embed .pl-cc { min-width: 56px; min-height: 56px; }
+    html.br-car-mode .pl-view.pl-embed .pl-src .pl-src-btn { min-height: 52px; padding: 0 16px; }
 }
-html.br-car-mode .pl-view.pl-embed .pl-name { font-size: calc(21px * var(--car-scale)); }
-html.br-car-mode .pl-view.pl-embed .pl-play { width: 116px; height: 116px; }
-html.br-car-mode .pl-view.pl-embed .pl-ctl svg { width: 34px; height: 34px; }
-html.br-car-mode .pl-view.pl-embed .pl-sub-ctl { min-width: 64px; min-height: 64px; }
-html.br-car-mode .pl-view.pl-embed .pl-sub-ctl svg { width: 30px; height: 30px; }
-html.br-car-mode .pl-view.pl-embed .pl-dots { width: 220px; }
-html.br-car-mode .pl-view.pl-embed .pl-cc { min-width: 56px; min-height: 56px; }
-html.br-car-mode .pl-view.pl-embed .pl-src .pl-src-btn { min-height: 52px; padding: 0 16px; }
 
 /* ② 禁 3D 翻面：车机 WebView 对 perspective/preserve-3d 兼容差 + 远处阅读不翻 */
 html.br-car-mode .pl-viewport { perspective: none; }
