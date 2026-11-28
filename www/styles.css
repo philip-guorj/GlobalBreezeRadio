@@ -8602,3 +8602,58 @@ html.pl-fold-vsplit body { background: var(--gray-100); }
 
 /* 2026-11-24：字幕并入 VIP 会员权益，独立的 ¥10/月 字幕购买弹窗已移除。
    （.br-sub-buy* 整套样式随之删除，避免死代码残留。） */
+
+/* =====================================================================
+   车机模式（第 1 层，2026-11-28）
+   触发：html.br-car-mode —— 由 pure-listen.js 的 applyCarMode() 挂上
+   （?car=1 / localStorage brCarMode=1 / PureListen.setCarMode(true)）。
+   驾驶安全优先：横屏大屏、远处阅读、触控目标放大。
+   复用 1570 主界面双栏骨架（左列表 + 右极简播放页），本段只做三件事：
+     ① 左栏列表放大触控目标 + 间距（站卡片/搜索/导航），右栏播放控件放大；
+     ② 禁 3D 翻面（.pl-viewport perspective 归零、.pl-panel 过渡瞬时）；
+     ③ 高对比底色 + 大字号，远处可读。
+   奥卡姆：不动 DOM 结构，只调既有元素的尺寸/间距/对比。
+   ===================================================================== */
+html.br-car-mode {
+    /* 左栏列表更宽（车机宽屏，右侧留给播放大表盘） */
+    --br-split-left: min(640px, 46dvw);
+    --br-split-hinge: 16px;
+    --car-scale: 1.35;
+}
+
+/* ① 左栏：触控目标与间距放大（站卡片/导航/搜索/底部 tab） */
+html.br-car-mode .station-card,
+html.br-car-mode .category-card { padding: 14px; }
+html.br-car-mode .station-card .rec-name,
+html.br-car-mode .category-card .card-title { font-size: calc(15px * var(--car-scale)); }
+html.br-car-mode .bottom-nav { height: 84px; }
+html.br-car-mode .bottom-nav .nav-item { min-height: 84px; }
+html.br-car-mode .sticky-header { padding: 12px; }
+html.br-car-mode .search-input,
+html.br-car-mode .br-search input { min-height: 56px; font-size: calc(16px * var(--car-scale)); }
+html.br-car-mode .category-tab { min-height: 56px; font-size: calc(14px * var(--car-scale)); }
+
+/* ① 右栏：播放控件放大（播放大圆钮 / 前后台 / 收藏 / 定时 / CC） */
+html.br-car-mode .pl-view.pl-embed {
+    --pl-dial-size: min(calc(var(--br-split-right) * 0.78), 420px);
+}
+html.br-car-mode .pl-view.pl-embed .pl-name { font-size: calc(21px * var(--car-scale)); }
+html.br-car-mode .pl-view.pl-embed .pl-play { width: 116px; height: 116px; }
+html.br-car-mode .pl-view.pl-embed .pl-ctl svg { width: 34px; height: 34px; }
+html.br-car-mode .pl-view.pl-embed .pl-sub-ctl { min-width: 64px; min-height: 64px; }
+html.br-car-mode .pl-view.pl-embed .pl-sub-ctl svg { width: 30px; height: 30px; }
+html.br-car-mode .pl-view.pl-embed .pl-dots { width: 220px; }
+html.br-car-mode .pl-view.pl-embed .pl-cc { min-width: 56px; min-height: 56px; }
+html.br-car-mode .pl-view.pl-embed .pl-src .pl-src-btn { min-height: 52px; padding: 0 16px; }
+
+/* ② 禁 3D 翻面：车机 WebView 对 perspective/preserve-3d 兼容差 + 远处阅读不翻 */
+html.br-car-mode .pl-viewport { perspective: none; }
+html.br-car-mode .pl-view.pl-embed .pl-panel { transition: opacity .18s ease; }
+html.br-car-mode .pl-view.pl-embed .pl-panel { transform: none !important; }
+
+/* ③ 高对比：车机夜间默认深底 + 提高对比（浅色主题也拉一档对比） */
+html.br-car-mode .pl-view.pl-embed { color: #f4f2fb; background: #141019; }
+html.br-car-mode .pl-view.pl-embed .pl-name { color: #fff; }
+html.br-car-mode .pl-view.pl-embed .pl-dial-ring { stroke: rgba(255, 255, 255, .3); }
+html.br-car-mode .pl-view.pl-embed .pl-dial-q { color: #7cc0ff; }
+

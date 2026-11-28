@@ -354,6 +354,32 @@ _env.filters["format_duration"] = format_duration
 _env.filters["format_hms"] = format_hms
 _env.filters["flag_of"] = flag_of
 
+# TIMESTAMPTZ → 北京时间显示：库内时间戳全部是 UTC 存储，后台查看者在北京，
+# 任何直接打印时间戳的地方（日志行、时间列）统一 +8h 转北京时区再格式化。
+from zoneinfo import ZoneInfo
+_BJTZ = ZoneInfo("Asia/Shanghai")
+
+def _bj_dt(v):
+    """datetime(带 tz) → 北京时区；已是 naive 的（本地时间）原样返回。"""
+    if v is None:
+        return None
+    if v.tzinfo is not None:
+        return v.astimezone(_BJTZ)
+    return v
+
+def _bj_iso(v):
+    """datetime(带 tz) → 北京时区 ISO 字符串；None → None。"""
+    v = _bj_dt(v)
+    return v.isoformat() if v else None
+
+# 用户手填的时间窗（如「收听时长明细」的起止输入框）：查看者在北京，
+# 填的是北京时间，转 UTC 后再交给查询（SQL 侧 NOW() 也是 UTC）。
+def _bj_str_to_utc(s: str) -> str:
+    """'YYYY-MM-DD HH:MM:SS'（北京时间）→ UTC 同格式字符串。"""
+    from datetime import datetime as _dt
+    t = _dt.strptime(s, "%Y-%m-%d %H:%M:%S").replace(tzinfo=_BJTZ)
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
 # ========== IP 地理查询 ==========
 _ip_region_cache: dict[str, tuple[str, float]] = {}
 _IP_CACHE_TTL = 3600  # 1 小时缓存
@@ -662,20 +688,20 @@ def get_analytics(period="7d"):
     data = {}
     conn = get_conn()
     with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-        cur.execute(f"SELECT DATE(played_at) as day, COUNT(*) as listens, COUNT(DISTINCT user_id) as users FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        cur.execute(f"SELECT DATE(played_at AT TIME ZONE 'Asia/Shanghai') as day, COUNT(*) as listens, COUNT(DISTINCT user_id) as users FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["daily_listens"] = cur.fetchall()
         cur.execute(f"SELECT s.name, s.country, COUNT(*) as listens FROM user_history uh JOIN stations s ON s.id=uh.station_id WHERE uh.played_at > NOW() - INTERVAL '{interval}' GROUP BY s.id,s.name,s.country ORDER BY listens DESC LIMIT 10")
         data["top_stations"] = cur.fetchall()
         cur.execute(f"SELECT s.country, COUNT(*) as listens FROM user_history uh JOIN stations s ON s.id=uh.station_id WHERE uh.played_at > NOW() - INTERVAL '{interval}' AND s.country!='' GROUP BY s.country ORDER BY listens DESC LIMIT 15")
         data["country_dist"] = cur.fetchall()
-        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at)::int as hour, COUNT(*) as listens FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
+        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at AT TIME ZONE 'Asia/Shanghai')::int as hour, COUNT(*) as listens FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
         data["hourly_dist"] = cur.fetchall()
         cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT user_id) as unique_users, COUNT(DISTINCT station_id) as unique_stations FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}'")
         data["summary"] = cur.fetchone()
         # 匿名收听数据（仅统计未 merge 进账号的行，与 user_history 不重复）
-        cur.execute(f"SELECT DATE(played_at) as day, COUNT(*) as listens, COUNT(DISTINCT ip_address) as anon_users FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        cur.execute(f"SELECT DATE(played_at AT TIME ZONE 'Asia/Shanghai') as day, COUNT(*) as listens, COUNT(DISTINCT ip_address) as anon_users FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["anon_daily_listens"] = cur.fetchall()
-        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at)::int as hour, COUNT(*) as listens FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
+        cur.execute(f"SELECT EXTRACT(HOUR FROM played_at AT TIME ZONE 'Asia/Shanghai')::int as hour, COUNT(*) as listens FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY hour ORDER BY hour")
         data["anon_hourly_dist"] = cur.fetchall()
         cur.execute(f"SELECT COUNT(*) as total_listens, COUNT(DISTINCT ip_address) as unique_ips, COUNT(DISTINCT station_id) as unique_stations FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}'")
         data["anon_summary"] = cur.fetchone()
@@ -693,11 +719,11 @@ def get_analytics(period="7d"):
         data["anon_duration_summary"] = cur.fetchone()
 
         # 每日时长趋势（登录）
-        cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        cur.execute(f"SELECT DATE(played_at AT TIME ZONE 'Asia/Shanghai') as day, COALESCE(SUM(duration), 0) as total_seconds FROM user_history WHERE played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["daily_duration"] = cur.fetchall()
 
         # 每日时长趋势（匿名，仅未 merge）
-        cur.execute(f"SELECT DATE(played_at) as day, COALESCE(SUM(duration), 0) as total_seconds FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
+        cur.execute(f"SELECT DATE(played_at AT TIME ZONE 'Asia/Shanghai') as day, COALESCE(SUM(duration), 0) as total_seconds FROM listening_anon_log WHERE merged_user_id IS NULL AND played_at > NOW() - INTERVAL '{interval}' GROUP BY day ORDER BY day")
         data["anon_daily_duration"] = cur.fetchall()
 
         # 按总时长排序的电台 TOP 10（登录）
@@ -713,7 +739,7 @@ def get_analytics(period="7d"):
         # feature='subtitle_use'，meta 为 JSON 字符串：{"durationSec": 120, "stationId": "32220", "localMode": false}
         # 每日汇总：柱状图数据
         cur.execute(f"""
-            SELECT DATE(created_at) as day,
+            SELECT DATE(created_at AT TIME ZONE 'Asia/Shanghai') as day,
                    COUNT(*) as events,
                    COUNT(DISTINCT user_id) as users,
                    COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_seconds,
@@ -1015,7 +1041,7 @@ def lookup_cities(ips) -> dict:
     return result
 
 
-def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> dict:
+def get_listening_hour_detail(from_bj: str, to_bj: str, limit: int = 200) -> dict:
     """某一小时的收听明细（仪表盘点柱子下钻）。
 
     口径与 get_listening_hourly 完全一致：取 played_at ∈ [from, to) 的记录，
@@ -1048,7 +1074,7 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                           MAX(COALESCE(uh.ip_address, '')) AS ip
                      FROM user_history uh
                      LEFT JOIN users u ON u.id = uh.user_id
-                    WHERE uh.played_at >= %s AND uh.played_at < %s
+                    WHERE uh.played_at >= %s::timestamp AT TIME ZONE 'Asia/Shanghai' AND uh.played_at < %s::timestamp AT TIME ZONE 'Asia/Shanghai'
                       AND uh.client IS DISTINCT FROM 'idle-farm'
                     GROUP BY 1, 2, 3, 4
                 UNION ALL
@@ -1064,10 +1090,10 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
                        MAX(COALESCE(NULLIF(lal.ip_address, ''), NULLIF(lal.device_id, ''), '—')) AS who,
                        MAX(COALESCE(lal.ip_address, '')) AS ip
                   FROM listening_anon_log lal
-                 WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s AND lal.played_at < %s
+                 WHERE lal.merged_user_id IS NULL AND lal.played_at >= %s::timestamp AT TIME ZONE 'Asia/Shanghai' AND lal.played_at < %s::timestamp AT TIME ZONE 'Asia/Shanghai'
                    AND lal.client IS DISTINCT FROM 'idle-farm'
                  GROUP BY 1, 2, 3, 4""",
-                (from_iso, to_iso, from_iso, to_iso),
+                (from_bj, to_bj, from_bj, to_bj),
             )
             raw = cur.fetchall()
 
@@ -1139,8 +1165,10 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
             records = []
             for r in capped_sorted[:limit]:
                 kind, scope_key, session_key, station_id, duration, played_at, client, cv, source, who, ip = r
+                # 明细时刻按北京时区显示（played_at 是 TIMESTAMPTZ，UTC 存储）
+                _p = _bj_dt(played_at)
                 records.append({
-                    "played_at": played_at.strftime("%H:%M:%S") if played_at else "",
+                    "played_at": _p.strftime("%H:%M:%S") if _p else "",
                     "duration": int(duration or 0),
                     "kind": kind,
                     "who": who or "—",
@@ -1173,9 +1201,9 @@ def get_listening_hour_detail(from_iso: str, to_iso: str, limit: int = 200) -> d
 
         total = u + a
         return {
-            "from": from_iso,
-            "to": to_iso,
-            "label": from_iso[5:10] + " " + from_iso[11:16] + " – " + to_iso[11:16],
+            "from": from_bj,
+            "to": to_bj,
+            "label": from_bj[5:10] + " " + from_bj[11:16] + " – " + to_bj[11:16],
             "total_seconds": total,
             "user_seconds": u,
             "anon_seconds": a,
@@ -1588,7 +1616,8 @@ def listening_hour_api(request: Request, frm: str = Query(..., alias="from"), to
         return redir
 
     def _parse(s: str):
-        return datetime.fromisoformat(s.strip().replace("T", " "))
+        # 用户填的是北京时间，打北京时区标记（跨度校验在两个北京时刻上做，语义不变）
+        return datetime.fromisoformat(s.strip().replace("T", " ")).replace(tzinfo=_BJTZ)
 
     try:
         start, end = _parse(frm), _parse(to)
@@ -1597,7 +1626,8 @@ def listening_hour_api(request: Request, frm: str = Query(..., alias="from"), to
     if end <= start or (end - start) > timedelta(hours=3):
         return JSONResponse({"detail": "时间窗非法（需 0 < 跨度 ≤ 3 小时）"}, status_code=400)
     return get_listening_hour_detail(
-        start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
+        start.strftime("%Y-%m-%d %H:%M:%S"),
+        end.strftime("%Y-%m-%d %H:%M:%S")
     )
 
 @app.get("/admin/users", response_class=HTMLResponse)
@@ -1722,14 +1752,14 @@ def user_detail(user_id: int):
             row = cur.fetchone()
             if not row:
                 return {"error": "用户不存在"}
-            detail["user"] = {k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in row.items()}
+            detail["user"] = {k: (_bj_iso(v) if (isinstance(v, datetime) and v.tzinfo is not None) else (v.isoformat() if hasattr(v, 'isoformat') else str(v))) for k, v in row.items()}
 
             # 最近登录记录（从 user_history 中的收听行为推断）
             cur.execute("""
-                SELECT DATE(played_at) as time, COUNT(*) as listens, COUNT(DISTINCT station_id) as stations
+                SELECT DATE(played_at AT TIME ZONE 'Asia/Shanghai') as time, COUNT(*) as listens, COUNT(DISTINCT station_id) as stations
                 FROM user_history WHERE user_id = %s
-                GROUP BY DATE(played_at)
-                ORDER BY DATE(played_at) DESC LIMIT 30
+                GROUP BY DATE(played_at AT TIME ZONE 'Asia/Shanghai')
+                ORDER BY DATE(played_at AT TIME ZONE 'Asia/Shanghai') DESC LIMIT 30
             """, (user_id,))
             detail["login_history"] = [{k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in r.items()} for r in cur.fetchall()]
 
@@ -1783,7 +1813,7 @@ def user_profile(user_id: int):
             row = cur.fetchone()
             if not row:
                 return {"error": "用户不存在"}
-            profile["user"] = {k: (v.isoformat() if hasattr(v, 'isoformat') else str(v)) for k, v in row.items()}
+            profile["user"] = {k: (_bj_iso(v) if (isinstance(v, datetime) and v.tzinfo is not None) else (v.isoformat() if hasattr(v, 'isoformat') else str(v))) for k, v in row.items()}
             
             # 常听电台 Top 10
             cur.execute("""
@@ -1810,8 +1840,8 @@ def user_profile(user_id: int):
                     "tags": r["tags"],
                     "listen_count": int(r["listen_count"]),
                     "total_duration_sec": int(r["total_duration"] or 0),
-                    "first_listen": r["first_listen"].isoformat() if r["first_listen"] else None,
-                    "last_listen": r["last_listen"].isoformat() if r["last_listen"] else None,
+                    "first_listen": _bj_iso(r["first_listen"]),
+                    "last_listen": _bj_iso(r["last_listen"]),
                 })
             profile["top_stations"] = top10
             
@@ -1830,17 +1860,18 @@ def user_profile(user_id: int):
                 for r in cur.fetchall()
             ]
             
-            # 收听时间分布（UTC 小时）
+            # 收听时间分布（北京小时）
             cur.execute("""
-                SELECT EXTRACT(HOUR FROM played_at) as hour, COUNT(*) as count
+                SELECT EXTRACT(HOUR FROM played_at AT TIME ZONE 'Asia/Shanghai') as hour, COUNT(*) as count
                 FROM user_history
                 WHERE user_id = %s
-                GROUP BY EXTRACT(HOUR FROM played_at)
+                GROUP BY EXTRACT(HOUR FROM played_at AT TIME ZONE 'Asia/Shanghai')
                 ORDER BY hour
             """, (user_id,))
             hour_dist = {}
             for r in cur.fetchall():
                 hour_dist[int(r["hour"])] = int(r["count"])
+            # 键名 2026-11-28 起为北京时区（历史名 utc_hour_distribution 为旧口径残留，暂保留避免破前端）
             profile["utc_hour_distribution"] = hour_dist
             
             # 总收听时长
@@ -1854,7 +1885,7 @@ def user_profile(user_id: int):
             
             # 收听天数
             cur.execute("""
-                SELECT COUNT(DISTINCT DATE(played_at)) as days
+                SELECT COUNT(DISTINCT DATE(played_at AT TIME ZONE 'Asia/Shanghai')) as days
                 FROM user_history WHERE user_id = %s
             """, (user_id,))
             profile["active_days"] = int(cur.fetchone()["days"])
@@ -2757,11 +2788,11 @@ def _analyze_user_profile(profile: dict) -> dict:
         lang = f.get("language", "Unknown") or "Unknown"
         fav_summary.append(f"{country} ({lang}): {f['count']}")
     
-    # 时区推断（基于收听高峰）
+    # 时区推断（基于收听高峰）。hour_dist 已是**北京小时**（EXTRACT(... AT TIME ZONE 'Asia/Shanghai')），
+    # 查看者也在北京：高峰就是本地时间本身，「当地」列同值（不再 +8 换算，避免双重偏移）。
     if hour_dist:
         peak_hour = max(hour_dist, key=hour_dist.get)
-        # 假设用户在中国（UTC+8）
-        local_peak = (peak_hour + 8) % 24
+        local_peak = peak_hour % 24
         profile["inferred_timezone"] = "Asia/Shanghai (UTC+8)"
         profile["peak_listen_hour_utc"] = peak_hour
         profile["peak_listen_hour_local"] = f"{local_peak:02d}:00"
@@ -3687,7 +3718,7 @@ def analytics_page(request: Request, period: str = "7d"):
 @app.get("/admin/api/subtitle/daily-detail")
 def subtitle_daily_detail(request: Request, day: str):
     """点击字幕柱状图某根柱子 → 返回该天所有字幕使用记录（用户明细）。
-    day 格式 YYYY-MM-DD。"""
+    day 格式 YYYY-MM-DD（北京日，与柱状图口径一致：DATE(created_at AT TIME ZONE 'Asia/Shanghai')）。"""
     redir = require_admin(request)
     if redir:
         return JSONResponse({"error": "unauthorized"}, status_code=401)
@@ -3721,7 +3752,7 @@ def subtitle_daily_detail(request: Request, day: str):
                 LEFT JOIN stations s ON s.id::text = e.target_id
                                      OR s.station_uuid::text = e.target_id
                 WHERE e.feature = 'subtitle_use'
-                  AND DATE(e.created_at) = %s::date
+                  AND DATE(e.created_at AT TIME ZONE 'Asia/Shanghai') = %s::date
                 ORDER BY (e.meta::jsonb->>'durationSec')::int DESC
                 LIMIT 200
             """, (day,))
@@ -3752,7 +3783,7 @@ def subtitle_daily_detail(request: Request, day: str):
                        COUNT(DISTINCT COALESCE(NULLIF(user_id, ''), NULLIF(device_id, ''), ip_address)) as users,
                        COALESCE(SUM((meta::jsonb->>'durationSec')::int), 0) as total_sec
                 FROM user_feature_events
-                WHERE feature = 'subtitle_use' AND DATE(created_at) = %s::date
+                WHERE feature = 'subtitle_use' AND DATE(created_at AT TIME ZONE 'Asia/Shanghai') = %s::date
             """, (day,))
             summary = cur.fetchone()
     finally:

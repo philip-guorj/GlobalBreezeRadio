@@ -379,6 +379,11 @@
                             <button type="button" class="mine-lang-btn pl-mode-active" data-plmode="standard" aria-pressed="true" id="minePlModeStandard">标准</button>
                             <button type="button" class="mine-lang-btn" data-plmode="pure" aria-pressed="false" id="minePlModeMinimal">极简</button>
                         </div>
+                        <!-- 车机模式（第 1 层，2026-11-28）：左右双栏 + 放大触控/字号 + 禁 3D，横屏大屏上车用 -->
+                        <div style="margin-top:12px;">
+                            <button type="button" class="mine-lang-btn" id="mineCarModeBtn" style="width:100%;justify-content:center;" aria-pressed="false">车机模式：关</button>
+                            <div id="mineCarModeDesc" style="font-size:11px;color:var(--gray-500);margin-top:6px;">左右双栏（列表 + 播放页）、触控放大、禁 3D 翻面</div>
+                        </div>
                     </div>
                 </div>
                 <div class="mine-card" id="mineThemeCard" data-mine-collapse>

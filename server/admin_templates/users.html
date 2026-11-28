@@ -375,12 +375,12 @@ function renderUserProfile(data) {
     html += '<div class="detail-section">';
     html += '<h4>🕐 收听时间分析</h4>';
     html += '<div style="margin-bottom:8px"><strong>推断时区：</strong>' + (data.inferred_timezone || '-') + '</div>';
-    html += '<div style="margin-bottom:8px"><strong>收听高峰：</strong>UTC ' + (data.peak_listen_hour_utc || '?') + ':00 → 当地 ' + (data.peak_listen_hour_local || '?') + '</div>';
+    html += '<div style="margin-bottom:8px"><strong>收听高峰：</strong>北京 ' + (data.peak_listen_hour_utc !== undefined ? data.peak_listen_hour_utc : '?') + ':00（本地）→ ' + (data.peak_listen_hour_local || '?') + '</div>';
     
-    // 时间分布图
+    // 时间分布图（2026-11-28 起按北京时区分桶）
     var hourDist = data.utc_hour_distribution || {};
     if (Object.keys(hourDist).length > 0) {
-      html += '<div style="margin-top:12px"><strong>UTC 小时分布：</strong></div>';
+      html += '<div style="margin-top:12px"><strong>北京小时分布：</strong></div>';
       html += '<div style="display:flex;align-items:flex-end;gap:2px;height:60px;margin-top:8px">';
       var maxCount = Math.max.apply(null, Object.values(hourDist));
       for (var h = 0; h < 24; h++) {

@@ -122,6 +122,25 @@
         }
     }
 
+    // 车机模式开关（第 1 层，2026-11-28）：左右双栏 + 放大触控 + 禁 3D，横屏大屏上车用。
+    function refreshCarMode() {
+        var on = false;
+        try { on = !!(window.PureListen && window.PureListen.isCarMode && window.PureListen.isCarMode()); } catch (e) {}
+        var btn = document.getElementById('mineCarModeBtn');
+        if (btn) {
+            btn.textContent = (t('mineCarMode', '车机模式') + '：' + (on ? t('mineCarModeOn', '开') : t('mineCarModeOff', '关')));
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            btn.classList.toggle('pl-mode-active', on);
+        }
+    }
+    function toggleCarMode() {
+        try {
+            var on = !!(window.PureListen && window.PureListen.isCarMode && window.PureListen.isCarMode());
+            if (window.PureListen && typeof window.PureListen.setCarMode === 'function') window.PureListen.setCarMode(!on);
+        } catch (e) {}
+        refreshCarMode();
+    }
+
     // ---------- 1675 单台连续收听上限（封顶） ----------
     // 状态真源在原生 prefs（KEY_CAP_MIN）：计时/闹钟由 RadioService + widget 闹钟负责，
     // App 关闭也生效。网页端无原生桥时退回 localStorage（仅记录，不产生封顶行为）。
@@ -343,6 +362,7 @@
         try { refreshFont(); } catch (e) {}
         try { refreshCompact(); } catch (e) {}
         try { refreshListenMode(); } catch (e) {}
+        try { refreshCarMode(); } catch (e) {}
         try { refreshPlayGroup(); } catch (e) {}
         try { refreshListenCap(); } catch (e) {}
         try { refreshDataGroup(); } catch (e) {}

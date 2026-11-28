@@ -62,6 +62,25 @@
     //   932×430 这类横放手机）+ 横向（axis=auto 时）。
     var MAIN_SPLIT_MIN_W = 620;
     var MAIN_SPLIT_MIN_SHORT = 560;
+
+    // ── 车机模式（第 1 层，2026-11-28）──────────────────────────────────
+    // 车机不是「手机拉大」：驾驶安全优先、横屏大屏、远处阅读。
+    // 第 1 层（纯前端、可热更、不碰车机原生）：把现成 App 切成「车机壳」——
+    //   ① 强制左右双栏（左=电台列表/搜索，右=极简播放页），复用 1570 br-main-split；
+    //   ② 触控目标放大、字号放大、禁 3D 翻面（车机 WebView 对 preserve-3d 兼容差）；
+    //   ③ 大屏 PWA 也能用（放宽 splitGeometryOk 的环境门槛，车机装了 PWA 直接进壳）。
+    // 进入：URL ?car=1、localStorage brCarMode=1、或 PureListen.setCarMode(true)。
+    // 车机原生壳（https://localhost）本就 _isBundle=true；纯 PWA 走 ?car=1 显式开。
+    var CAR_KEY = 'brCarMode';
+    var _carOn = (function () {
+        try {
+            var q = new URLSearchParams(location.search).get('car');
+            if (q === '1' || q === 'on') return true;
+            if (q === '0' || q === 'off') return false;
+            return localStorage.getItem(CAR_KEY) === '1';
+        } catch (e) { return false; }
+    })();
+    function carModeOn() { return _carOn; }
     // ── 1572（用户口径修正）：双栏改为「按需触发」，不再自动开 ─────────────
     // 用户原话：「内屏展开、可以左右分栏的状态下，初始显示宽屏的单栏，点击迷你
     // 播放栏右端的箭头后，右栏显示极简播放页，左栏显示竖屏的页面（主页/探索/我的）」。
@@ -82,7 +101,9 @@
         // 1611：用户选「单屏」→ 一律不分栏（主界面双栏与极简页上下/左右分栏都关）
         if (foldAxis() === 'none') return false;
         // 与极简页分栏实验同口径：仅原生壳 / 沙箱启用，生产 PWA 不劈。
-        if (!(_isBundle || _isSandbox)) return false;
+        // 车机模式例外（2026-11-28）：纯 PWA 车机也要能进左右双栏壳，故车机开着时
+        // 不再要求 _isBundle/_isSandbox（登录态仍由 splitIntentOk 单独把关）。
+        if (!(_isBundle || _isSandbox || _carOn)) return false;
         if (window.innerWidth < MAIN_SPLIT_MIN_W) return false;
         if (Math.min(window.innerWidth, window.innerHeight) < MAIN_SPLIT_MIN_SHORT) return false;
         return true;
@@ -96,6 +117,9 @@
     // 用它一处决定所有行为，避免「主界面双栏」与「极简页自带分栏」各判一次方向、
     // 转屏时两套结论打架（1573 之前正是这种不一致造成「左封面右信息」的困惑）。
     function splitDirection() {
+        // 车机模式（2026-11-28）：恒为左右双栏，不随转屏/用户 axis 设置变——
+        // 车机大屏横屏就是左右（左列表右播放），竖过来也维持左右，避免车机被转屏切走。
+        if (_carOn) return 'h';
         var axis = foldAxis();
         if (axis === 'h') return 'h';
         if (axis === 'v') return 'v';
@@ -1466,6 +1490,8 @@
         if (shortLandscape || document.documentElement.classList.contains('pl-fold-split')) {
             instant = true;
         }
+        // 车机模式（2026-11-28）：车机 WebView 对 3D 翻面兼容差 + 远处阅读，一律瞬时切页
+        if (carModeOn()) instant = true;
         var ps = panelEls();
         var syncA11y = function () {
             for (var ai = 0; ai < ps.length; ai++) {
@@ -2486,7 +2512,12 @@
             return;
         }
         var modeBtn = tg.closest('[data-plmode]');
-        if (modeBtn) setMode(modeBtn.getAttribute('data-plmode') === 'pure' ? 'pure' : 'standard');
+        if (modeBtn) { setMode(modeBtn.getAttribute('data-plmode') === 'pure' ? 'pure' : 'standard'); return; }
+        // 车机模式开关（我的 → 收听模式 卡片，2026-11-28）。toggleCarMode/refreshCarMode 在
+        // mine-page.js 闭包里，pure-listen 够不着；这里只调本闭包的 setCarMode，
+        // 它派发 br-car-mode-changed 让「我的」页刷新按钮文案。
+        var carBtn = tg.closest('#mineCarModeBtn');
+        if (carBtn) { setCarMode(!_carOn); return; }
         // 1537：分栏方向切换（我的 → 外观）。放在此处与其它入口统一委托，
         // 因为「我的」页卡片可能被重新渲染。
         var axisBtn = tg.closest('[data-foldaxis]');
@@ -2539,6 +2570,9 @@
         refreshMainSplit: function () { applyMainSplit(); return mainSplitOn(); },
         // setMainSplit(true/false)：调试/程序化入口，语义同 enter/exit
         setMainSplit: function (on) { return on ? enterMainSplit() : (exitMainSplit(), false); },
+        // 车机模式（第 1 层，2026-11-28）：开/关车机壳（左右双栏 + 放大触控/字号 + 禁 3D）
+        setCarMode: function (on) { return setCarMode(on); },
+        isCarMode: function () { return _carOn; },
         // ── 1537：分栏方向（我的 → 外观 → 分栏方向）─────────────────
         // getFoldAxis(): 'auto' | 'swap' | 'h' | 'v'
         // setFoldAxis(v): 写入后立即重算分栏、归一当前页、并刷新入口 UI
@@ -2711,6 +2745,41 @@
         }
         setTimeout(run, 400);
         setTimeout(run, 1200);
+    })();
+
+    // ── 车机模式（第 1 层，2026-11-28）──────────────────────────────────
+    // applyCarMode()：开/关车机壳。开启时挂 html.br-car-mode（CSS 放大触控/字号、禁 3D），
+    // 并自动进入左右双栏（左列表 + 右极简播放页）；关闭时摘类、退回普通单栏/双栏规则。
+    // 登录态是硬门槛（splitIntentOk 把关）：未登录车机不会进壳，登录成功后
+    // br:auth-changed → scheduleMainSplit 会重算并自动补进。
+    function applyCarMode() {
+        try { document.documentElement.classList.toggle('br-car-mode', _carOn); } catch (e) {}
+        if (_carOn) {
+            // 车机：登录了就进左右双栏；未登录等 br:auth-changed 再补
+            enterMainSplit();
+        }
+    }
+    function setCarMode(on) {
+        _carOn = !!on;
+        try {
+            if (on) localStorage.setItem(CAR_KEY, '1');
+            else localStorage.removeItem(CAR_KEY);
+        } catch (e) {}
+        applyCarMode();
+        // 登录态变化后重算（未登录→登录后自动进壳）
+        scheduleMainSplit();
+        try { window.dispatchEvent(new CustomEvent('br-car-mode-changed', { detail: { on: _carOn } })); } catch (e) {}
+        return mainSplitOn();
+    }
+    // 启动时若 URL ?car=1 / localStorage 已开，立即应用（DOMContentLoaded 后骨架才在）
+    (function initCarMode() {
+        if (!_carOn) return;
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { setTimeout(applyCarMode, 0); });
+        } else {
+            setTimeout(applyCarMode, 0);
+        }
+        setTimeout(applyCarMode, 400);
     })();
 
 
