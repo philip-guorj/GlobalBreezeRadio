@@ -123,22 +123,16 @@
     }
 
     // 车机模式开关（第 1 层，2026-11-28）：左右双栏 + 放大触控 + 禁 3D，横屏大屏上车用。
+    // 按钮点击由 pure-listen.js 事件委托（#mineCarModeBtn → setCarMode），这里只负责刷文案。
     function refreshCarMode() {
         var on = false;
         try { on = !!(window.PureListen && window.PureListen.isCarMode && window.PureListen.isCarMode()); } catch (e) {}
         var btn = document.getElementById('mineCarModeBtn');
         if (btn) {
-            btn.textContent = (t('mineCarMode', '车机模式') + '：' + (on ? t('mineCarModeOn', '开') : t('mineCarModeOff', '关')));
+            btn.textContent = (t('mineCarMode', '车机模式') + '：' + (on ? t('on', '开') : t('off', '关')));
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
             btn.classList.toggle('pl-mode-active', on);
         }
-    }
-    function toggleCarMode() {
-        try {
-            var on = !!(window.PureListen && window.PureListen.isCarMode && window.PureListen.isCarMode());
-            if (window.PureListen && typeof window.PureListen.setCarMode === 'function') window.PureListen.setCarMode(!on);
-        } catch (e) {}
-        refreshCarMode();
     }
 
     // ---------- 1675 单台连续收听上限（封顶） ----------
@@ -505,7 +499,7 @@
         watchWidgetBridge();
 
         // 语言切换 / 登录 / 会员 / 语种偏好变化后刷新摘要
-        var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed', 'pl-mode-changed'];
+        var evts = ['language-changed', 'br:auth-changed', 'br:entitlement-changed', 'br:audible-langs-changed', 'pl-mode-changed', 'br-car-mode-changed'];
         for (var i = 0; i < evts.length; i++) {
             (function (name) {
                 window.addEventListener(name, function () { refreshAll(); });
