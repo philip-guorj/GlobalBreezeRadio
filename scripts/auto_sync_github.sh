@@ -84,6 +84,11 @@ if [ -n "$RISKY" ]; then
         [ -n "$f" ] && git reset -q -- "$f" 2>/dev/null
     done
 fi
+# 大体积/构建缓存目录：git add -A 会无视 .gitignore，必须显式剔除，
+# 否则 .gradle-home（曾 4.7 万文件、含 100MB+ jar）会把 GitHub push 卡死。
+for skip in ".gradle-home" "android/.gradle" "android/.gradle_cache" "releases" "node_modules" "android/app/build" "ios/App/build"; do
+    [ -d "$skip" ] && git reset -q -- "$skip" 2>/dev/null
+done
 
 if git diff --cached --quiet; then
     log "⚠️ 除被跳过的密钥文件外没有其它改动，本次不提交"
