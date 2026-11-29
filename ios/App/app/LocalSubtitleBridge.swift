@@ -306,7 +306,12 @@ final class LocalSubtitleBridge: NSObject {
         }
     }
 
-    private func brlog(_ msg: String) { NSLog("[BRSub] %@", msg) }
+    /// 字幕桥日志同时落盘到 Documents/rp.log，便于真机取证
+    /// （NSLog 在沙箱里无法用 devicectl 直接抓；rp.log 可 copy from appDataContainer）。
+    private func brlog(_ msg: String) {
+        NSLog("[BRSub] %@", msg)
+        RadioPlayerBridge.slog("[BRSub] \(msg)")
+    }
 
     // MARK: - JS shim 注入（BRLocalSubtitle 对象 + 原生→JS 钩子）
 

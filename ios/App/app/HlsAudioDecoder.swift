@@ -84,7 +84,7 @@ final class HlsAudioDecoder {
     private func decodeLoop(url: String) {
         guard !cancelled else { return }
         let k = kind(of: url)
-        NSLog("[BRSub] decoder kind=\(k) url=\(url.prefix(90))")
+        RadioPlayerBridge.slog("[BRSub] decoder kind=\(k) url=\(url.prefix(90))")
         switch k {
         case .hls: runHls(url: url)
         case .linear: runLinear(url: url)
@@ -100,10 +100,10 @@ final class HlsAudioDecoder {
         while running && !cancelled {
             guard let list = fetchList(url), !list.isEmpty else {
                 onDecodeError?("HLS 列表获取失败: \(url.prefix(60))")
-                NSLog("[BRSub] HLS 列表为空/失败: \(url.prefix(90))")
+                RadioPlayerBridge.slog("[BRSub] HLS 列表为空/失败: \(url.prefix(90))")
                 Thread.sleep(forTimeInterval: 2); continue
             }
-            if lastSegURL.isEmpty { NSLog("[BRSub] HLS 列表 OK segments=\(list.count) first=\(list[0].suffix(70))") }
+            if lastSegURL.isEmpty { RadioPlayerBridge.slog("[BRSub] HLS 列表 OK segments=\(list.count) first=\(list[0].suffix(70))") }
             // 直播滑动窗口：跟着上一分片往后走，而不是每次都取最后一片。
             // 找不到上一片（换台/窗口滑出）时才取最新边缘。
             let targetSeg: String
@@ -120,10 +120,10 @@ final class HlsAudioDecoder {
                 Thread.sleep(forTimeInterval: 0.5); continue
             }
             if let pcm = decodeSegment(data: data), !pcm.isEmpty {
-                if lastSegURL == targetSeg { NSLog("[BRSub] HLS 首片解码 PCM samples=\(pcm.count)") }
+                if lastSegURL == targetSeg { RadioPlayerBridge.slog("[BRSub] HLS 首片解码 PCM samples=\(pcm.count)") }
                 onPcm?(pcm)
             } else if lastSegURL == targetSeg {
-                NSLog("[BRSub] HLS 分片解码为空 bytes=\(data.count)")
+                RadioPlayerBridge.slog("[BRSub] HLS 分片解码为空 bytes=\(data.count)")
             }
         }
     }
@@ -218,17 +218,17 @@ final class HlsAudioDecoder {
         var statusErr: NSError?
         let status = asset.statusOfValue(forKey: "tracks", error: &statusErr)
         let allTracks = asset.tracks
-        NSLog("[BRSub] decodeSegment ext=\(ext) bytes=\(data.count) tracksStatus=\(status.rawValue) tracks=\(allTracks.count) err=\(statusErr?.localizedDescription ?? "nil")")
+        RadioPlayerBridge.slog("[BRSub] decodeSegment ext=\(ext) bytes=\(data.count) tracksStatus=\(status.rawValue) tracks=\(allTracks.count) err=\(statusErr?.localizedDescription ?? "nil")")
         guard let track = allTracks.first(where: { $0.mediaType == .audio }),
               let reader = try? AVAssetReader(asset: asset) else {
-            NSLog("[BRSub] decodeSegment 无音轨或 reader 创建失败")
+            RadioPlayerBridge.slog("[BRSub] decodeSegment 无音轨或 reader 创建失败")
             return nil
         }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: Self.pcmSettings)
-        guard reader.canAdd(output) else { NSLog("[BRSub] decodeSegment canAdd=false"); return nil }
+        guard reader.canAdd(output) else { RadioPlayerBridge.slog("[BRSub] decodeSegment canAdd=false"); return nil }
         reader.add(output)
         guard reader.startReading() else {
-            NSLog("[BRSub] decodeSegment startReading=false error=\(String(describing: reader.error))")
+            RadioPlayerBridge.slog("[BRSub] decodeSegment startReading=false error=\(String(describing: reader.error))")
             return nil
         }
 
@@ -242,7 +242,7 @@ final class HlsAudioDecoder {
         let finalStatus = reader.status.rawValue
         let finalErr = reader.error?.localizedDescription ?? "nil"
         reader.cancelReading()
-        NSLog("[BRSub] decodeSegment buffers=\(buffers) samples=\(out.count) status=\(finalStatus) err=\(finalErr)")
+        RadioPlayerBridge.slog("[BRSub] decodeSegment buffers=\(buffers) samples=\(out.count) status=\(finalStatus) err=\(finalErr)")
         return out.isEmpty ? nil : out
     }
 
@@ -260,18 +260,18 @@ final class HlsAudioDecoder {
         let lower = url.lowercased()
         let ext = lower.contains(".m4a") || lower.contains("audio/mp4") ? "m4a"
                 : lower.contains(".aac") || lower.contains("audio/aac") ? "aac" : "mp3"
-        NSLog("[BRSub] decoder linear url=\(url.prefix(90)) ext=\(ext)")
+        RadioPlayerBridge.slog("[BRSub] decoder linear url=\(url.prefix(90)) ext=\(ext)")
         while running && !cancelled {
             guard let data = fetchChunk(assetURL, maxBytes: 160_000), !data.isEmpty else {
-                NSLog("[BRSub] linear chunk 下载失败，1.5s 后重试")
+                RadioPlayerBridge.slog("[BRSub] linear chunk 下载失败，1.5s 后重试")
                 Thread.sleep(forTimeInterval: 1.5); continue
             }
             guard let pcm = decodeSegment(data: data, ext: ext), !pcm.isEmpty else {
-                NSLog("[BRSub] linear chunk 解码为空 bytes=\(data.count)")
+                RadioPlayerBridge.slog("[BRSub] linear chunk 解码为空 bytes=\(data.count)")
                 Thread.sleep(forTimeInterval: 1.0); continue
             }
             onPcm?(pcm)
-            NSLog("[BRSub] linear chunk PCM samples=\(pcm.count) bytes=\(data.count)")
+            RadioPlayerBridge.slog("[BRSub] linear chunk PCM samples=\(pcm.count) bytes=\(data.count)")
             if running && !cancelled { Thread.sleep(forTimeInterval: 0.5) }
         }
     }
@@ -307,7 +307,7 @@ final class HlsAudioDecoder {
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
             self.data.append(data)
             if self.data.count >= maxBytes && !done {
-                NSLog("[BRSub] chunk 收满 bytes=\(self.data.count)")
+                RadioPlayerBridge.slog("[BRSub] chunk 收满 bytes=\(self.data.count)")
                 done = true
                 dataTask.cancel()
                 sem.signal()
@@ -315,7 +315,7 @@ final class HlsAudioDecoder {
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            NSLog("[BRSub] chunk completed err=\(error?.localizedDescription ?? "nil") bytes=\(self.data.count)")
+            RadioPlayerBridge.slog("[BRSub] chunk completed err=\(error?.localizedDescription ?? "nil") bytes=\(self.data.count)")
             if !done {
                 done = true
                 sem.signal()

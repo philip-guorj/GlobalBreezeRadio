@@ -31,6 +31,13 @@ final class SpeechRecognizer {
     private var feedCount = 0
     private let audioQueue = DispatchQueue(label: "com.globalbreeze.speech", qos: .userInitiated)
 
+    /// 直播流永不 naturally final（没有 endAudio 就没有 isFinal=true），
+    /// 会导致 handleFinal/翻译永不触发。按累计音频时长定期封口结算一段，
+    /// 再开新 request 继续，模拟句子边界。
+    private var segmentSamples = 0
+    private let segmentSamplesLimit = 16000 * 8   // 每 8 秒收一句
+    private var sealed = false                    // endAudio 后到 final 回调之间，停止 append
+
     private let sampleRate: Double = 16000
     private let channels: AVAudioChannelCount = 1
     private lazy var format: AVAudioFormat = AVAudioFormat(
@@ -58,12 +65,14 @@ final class SpeechRecognizer {
         task = nil
         request = nil
         recognizer = nil
+        sealed = false
+        segmentSamples = 0
     }
 
     /// 喂 PCM（16kHz mono float，后台线程安全）
     func feed(_ samples: [Float]) {
         audioQueue.async { [weak self] in
-            guard let self, self.active, let req = self.request, !samples.isEmpty else { return }
+            guard let self, self.active, !self.sealed, let req = self.request, !samples.isEmpty else { return }
             let n = AVAudioFrameCount(samples.count)
             guard let buf = AVAudioPCMBuffer(pcmFormat: self.format, frameCapacity: n) else { return }
             buf.frameLength = n
@@ -73,8 +82,17 @@ final class SpeechRecognizer {
             }
             req.append(buf)
             self.feedCount += 1
+            self.segmentSamples += samples.count
             if self.feedCount == 1 || self.feedCount % 50 == 0 {
-                NSLog("[BRSub] ASR fed \(self.feedCount) batches, last=\(samples.count) samples")
+                RadioPlayerBridge.slog("[BRSub] ASR fed \(self.feedCount) batches, last=\(samples.count) samples")
+            }
+            // 直播流封口：满一段就 endAudio 让识别器结算 isFinal，
+            // 回调里会自动 openRequest 重开，继续接后续音频。
+            if self.segmentSamples >= self.segmentSamplesLimit {
+                RadioPlayerBridge.slog("[BRSub] ASR 分段封口 samples=\(self.segmentSamples)")
+                self.segmentSamples = 0
+                self.sealed = true
+                req.endAudio()
             }
         }
     }
@@ -86,19 +104,20 @@ final class SpeechRecognizer {
         let localeId = Self.localeIdentifier(for: language)
         let rec = SFSpeechRecognizer(locale: Locale(identifier: localeId))
         guard let rec else {
-            NSLog("[BRSub] ASR 不支持语言 \(language) → \(localeId)")
+            RadioPlayerBridge.slog("[BRSub] ASR 不支持语言 \(language) → \(localeId)")
             onError?("不支持的识别语言: \(language)")
             onState?("unavailable", localeId)
             return
         }
         recognizer = rec
         active = true
+        segmentSamples = 0
         onState?("recognizing", localeId)
-        NSLog("[BRSub] ASR begin locale=\(localeId) onDevice=\(rec.supportsOnDeviceRecognition) available=\(rec.isAvailable)")
+        RadioPlayerBridge.slog("[BRSub] ASR begin locale=\(localeId) onDevice=\(rec.supportsOnDeviceRecognition) available=\(rec.isAvailable)")
 
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
             guard let self else { return }
-            NSLog("[BRSub] ASR auth=\(status.rawValue)")
+            RadioPlayerBridge.slog("[BRSub] ASR auth=\(status.rawValue)")
             if status == .authorized {
                 self.audioQueue.async { self.openRequest() }
             } else {
@@ -118,7 +137,8 @@ final class SpeechRecognizer {
         }
         req.shouldReportPartialResults = true   // 流式 interim
         request = req
-        NSLog("[BRSub] ASR request opened onDevice=\(req.requiresOnDeviceRecognition)")
+        sealed = false
+        RadioPlayerBridge.slog("[BRSub] ASR request opened onDevice=\(req.requiresOnDeviceRecognition)")
 
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
             guard let self else { return }
@@ -129,6 +149,13 @@ final class SpeechRecognizer {
             if let error {
                 self.onState?("unavailable", "session error")
                 self.onError?("识别会话错误: \(error.localizedDescription)")
+            }
+            // 分段封口后的 final：重开新请求继续识别直播流。
+            if let result, result.isFinal, self.active {
+                self.audioQueue.async {
+                    guard self.active else { return }
+                    self.openRequest()
+                }
             }
         }
     }
