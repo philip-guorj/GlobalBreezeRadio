@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5EED0004A1B2C3D4E5F60002 /* AudioTapCollector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED0004A1B2C3D4E5F60001 /* AudioTapCollector.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		5EED0001A1B2C3D4E5F60002 /* HlsAudioDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED0001A1B2C3D4E5F60001 /* HlsAudioDecoder.swift */; };
 		5EED0002A1B2C3D4E5F60002 /* LocalSubtitleBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EED0002A1B2C3D4E5F60001 /* LocalSubtitleBridge.swift */; };
@@ -25,6 +26,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		5EED0004A1B2C3D4E5F60001 /* AudioTapCollector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioTapCollector.swift; sourceTree = "<group>"; };
 		2A3B4C5D6E7F8091A2B3C4D5 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		5EED0001A1B2C3D4E5F60001 /* HlsAudioDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HlsAudioDecoder.swift; sourceTree = "<group>"; };
 		5EED0002A1B2C3D4E5F60001 /* LocalSubtitleBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSubtitleBridge.swift; sourceTree = "<group>"; };
@@ -82,6 +84,7 @@
 			children = (
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				5EED0004A1B2C3D4E5F60001 /* AudioTapCollector.swift */,
 				5EED0001A1B2C3D4E5F60001 /* HlsAudioDecoder.swift */,
 				5EED0002A1B2C3D4E5F60001 /* LocalSubtitleBridge.swift */,
 				A1B2C3D4E5F6A7B8C9D0E1F2 /* NowPlayingManager.swift */,
@@ -254,6 +257,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				5EED0004A1B2C3D4E5F60002 /* AudioTapCollector.swift in Sources */,
 				5EED0001A1B2C3D4E5F60002 /* HlsAudioDecoder.swift in Sources */,
 				5EED0002A1B2C3D4E5F60002 /* LocalSubtitleBridge.swift in Sources */,
 				A1B2C3D4E5F6A7B8C9D0E1F3 /* NowPlayingManager.swift in Sources */,
@@ -422,7 +426,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1781;
+				CURRENT_PROJECT_VERSION = 1782;
 				DEVELOPMENT_TEAM = 5DX9379DLV;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GlobalBreezeRadio;
@@ -432,7 +436,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 7.19.5;
+				MARKETING_VERSION = 7.20.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = BreezeRadio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -448,7 +452,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1781;
+				CURRENT_PROJECT_VERSION = 1782;
 				DEVELOPMENT_TEAM = 5DX9379DLV;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GlobalBreezeRadio;
@@ -458,7 +462,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 7.19.5;
+				MARKETING_VERSION = 7.20.0;
 				PRODUCT_BUNDLE_IDENTIFIER = BreezeRadio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";

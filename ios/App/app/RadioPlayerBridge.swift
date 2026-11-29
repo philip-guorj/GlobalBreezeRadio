@@ -314,6 +314,10 @@ final class RadioPlayerBridge: NSObject, WKScriptMessageHandler {
         } else {
             item = AVPlayerItem(url: playURL)
         }
+        // 端侧字幕：给新 item 挂 MTAudioProcessingTap，旁路拿系统解码后的 PCM。
+        // 必须在 replaceCurrentItem 之前设置 audioMix（设置后不可再改）。
+        // tap 常驻、采集开关由字幕 start/stop 控制；换台自动跟随新 item。
+        AudioTapCollector.shared.attach(to: item)
         player.replaceCurrentItem(with: item)
         player.volume = lastVolume
         observe(item)

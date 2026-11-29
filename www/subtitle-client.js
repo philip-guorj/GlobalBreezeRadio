@@ -289,7 +289,11 @@
                         var nativeTime = window.__brNativePlaybackTime || {};
                         var usingLoaded = (typeof nativeTime.loaded === 'number' && nativeTime.loaded > pos);
                         var edgeMs = usingLoaded ? nativeTime.loaded : dur;
-                        var latSec = (edgeMs - pos) / 1000;
+                        // iOS 端侧字幕实测晚于音频：原生播放器反推的段号保守了一段，
+                        // 先扣 3 秒提前量看效果（仅 iOS 原生桥，Android 不受影响）。
+                        var leadMs = (typeof np.__nativeTimeEndLagsOneSegment === 'boolean' && np.__nativeTimeEndLagsOneSegment)
+                            ? (typeof st.iosLeadMs === 'number' ? st.iosLeadMs : 3000) : 0;
+                        var latSec = (edgeMs - pos - leadMs) / 1000;
                         // 旧 APK 的 getPlaybackDurationMs 返回的是整段直播窗口（几十秒甚至更长），
                         // 换算出来会是「落后 5~20 个分片」——而 Worker 只处理 sn+1..sn+4，
                         // 于是永远在请求已经播过的片段，返回空 captions，前端卡在「字幕加载中」。
@@ -307,8 +311,11 @@
                         } else if (usingLoaded) {
                             // 首次采样时缓冲区可能还没跟上直播边缘；iOS 直播 HLS 常态落后 3 段，
                             // 先按 3 段起算，等 loadedEnd 真正推进后再按实测校准，避免首句超前。
+                            // 但用户实测字幕晚于音频，已加 iosLeadMs 提前量（默认 3s）：
+                            // 保底必须同步扣掉，否则首句与边缘推进前一直被钉在 3 段，提前失效。
                             if (!st.nativeEdgeMs && np.__nativeTimeEndLagsOneSegment) {
-                                hops = Math.max(3, hops);
+                                var baseHops = 3 - Math.round(leadMs / ((st.avgDur || 6.4) * 1000));
+                                hops = Math.max(Math.max(0, baseHops), hops);
                             }
                             st.nativeEdgeMs = nativeTime.loaded;
                         }
@@ -1149,6 +1156,9 @@
             return LEAD_MS;
         },
         getLeadMs: function () { return LEAD_MS; },
+        // iOS 原生播放器字幕提前量（ms，默认 3000）；真机微调可 setIosLeadMs(ms)
+        setIosLeadMs: function (ms) { st.iosLeadMs = Math.max(0, Number(ms) || 0); return st.iosLeadMs; },
+        getIosLeadMs: function () { return st.iosLeadMs || 0; },
         _debug: function () {
             var f = fragAtPlayback();
             return { on: st.on, sn: f ? f.sn : null, t: (audioEl()||{}).currentTime,
