@@ -9055,6 +9055,33 @@ async def library_purchase_submit(image: UploadFile = File(...),
     }
 
 
+@app.post("/api/v1/ocr/payment-proof")
+async def ocr_payment_proof(request: Request):
+    """纯 OCR：识别支付成功截图 → 结构化 JSON（{status,amount,payee,transfer_no,method}）。
+
+    收原始图片 body（Content-Type: image/png|jpeg|...），不做 multipart，
+    方便同机的其它服务（radiolist/官网商店）用内置 http 直接转发、零依赖。
+    不写库、不碰 VIP / library 业务，只把「图 → 字段」暴露出来，
+    让那些服务复用寰宇听风的视觉模型识别能力，避免各自配 LLM key。
+    判定（金额/收款人/去重）由调用方做——本端点只负责「读得出来」。
+
+    鉴权：配了 BR_OCR_SHARED_KEY 则要求请求头 X-OCR-Key 匹配，否则 403；
+    未配置时放行（仅限内网部署场景，公网请配 key）。
+    """
+    expected = os.getenv("BR_OCR_SHARED_KEY", "").strip()
+    provided = (request.headers.get("X-OCR-Key") or "").strip()
+    if expected and provided != expected:
+        raise HTTPException(403, "OCR key mismatch")
+    data = await request.body()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(400, "截图无效或过大（上限 10MB）")
+    from ai_service import extract_payment_proof
+    proof = extract_payment_proof(data)
+    if not proof:
+        raise HTTPException(422, "无法识别截图，请上传清晰的支付成功截图")
+    return {"status": "ok", "proof": proof}
+
+
 @app.post("/api/v2/admin/library/purchase/review")
 async def library_purchase_review(request: Request):
     """admin 人工审核电台库购买凭证：verify 放权 / reject 驳回。"""
