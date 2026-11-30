@@ -332,6 +332,42 @@ def _run_startup_migrations():
             """)
             # 用户行为追踪表
             cur.execute(open(Path(__file__).parent / "migrate_user_usage.sql").read())
+            # 电台库购买（C 端一次性买断，个人收款码 + 凭证放权）：
+            # 独立于 VIP 权益的两张表 —— 买电台库 ≠ 开会员。凭证表存提交记录，
+            # 放权表命中 (user_id/device_id) 即视为已购全库。
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS library_purchase_proofs (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT,
+                    device_id VARCHAR(128),
+                    platform VARCHAR(16),
+                    transfer_no VARCHAR(128) UNIQUE,
+                    amount NUMERIC(10,2),
+                    payee VARCHAR(128),
+                    raw_json TEXT,
+                    screenshot_path TEXT,
+                    status VARCHAR(16) DEFAULT 'pending',
+                    review_note TEXT,
+                    contact_email VARCHAR(254),
+                    owner_name VARCHAR(64),
+                    owner_email VARCHAR(254),
+                    purchase_type VARCHAR(16) DEFAULT 'library',
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS library_purchases (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT,
+                    device_id VARCHAR(128),
+                    transfer_no VARCHAR(128),
+                    purchase_type VARCHAR(16) DEFAULT 'library',
+                    granted_by VARCHAR(32) DEFAULT 'auto',
+                    created_at TIMESTAMPTZ DEFAULT NOW(),
+                    UNIQUE (user_id, device_id, purchase_type)
+                )
+            """)
         conn.commit()
         conn.close()
         logger.info("[startup] 用户行为追踪表迁移完成")
@@ -8858,6 +8894,199 @@ async def vip_wechat_review(request: Request):
                        vip_expires_at=%s, updated_at=NOW()
                    WHERE id=%s""",
                 (new_status, note, "admin", vip_exp, proof_id))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "ok", "action": action, "proof_id": proof_id}
+
+
+# ============ 电台库购买（C 端一次性买断，个人收款码 + 凭证放权） ============
+# 独立于 VIP 会员：买电台库 ≠ 开会员。落点是 library_purchases 表（命中即视为已购全库），
+# 前端据此放行「本地库全量下载」。个人收款码无支付回调，自动放权 = OCR 确认金额≈价 +
+# 状态含"成功" + 收款人匹配，任一不满足转人工 review。
+LIBRARY_PRICE = float(os.getenv("BR_LIBRARY_PURCHASE_PRICE", "99"))
+LIBRARY_PAYEE = os.getenv("BR_LIBRARY_PAY_PAYEE", "老非")
+
+
+def _library_owner_snapshot(uid: Optional[int]):
+    """按 uid 取账号快照（防客户端自报）。返回 (owner_name, owner_email)。"""
+    if not uid:
+        return None, None
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT name, email FROM users WHERE id=%s", (uid,))
+            row = cur.fetchone()
+            if row:
+                return ((row[0] or "")[:64] or None), ((row[1] or "").strip()[:254] or None)
+    finally:
+        conn.close()
+    return None, None
+
+
+def _library_grant(cur, uid, device_id, transfer_no, granted_by):
+    """放权：写 library_purchases（命中 user_id 或 device_id 即已购）。"""
+    if uid:
+        cur.execute(
+            """INSERT INTO library_purchases (user_id, device_id, transfer_no, purchase_type, granted_by)
+               VALUES (%s,%s,%s,'library',%s)
+               ON CONFLICT (user_id, device_id, purchase_type) DO NOTHING""",
+            (uid, device_id, transfer_no, granted_by))
+    elif device_id:
+        cur.execute(
+            """INSERT INTO library_purchases (user_id, device_id, transfer_no, purchase_type, granted_by)
+               VALUES (%s,%s,%s,'library',%s)
+               ON CONFLICT (user_id, device_id, purchase_type) DO NOTHING""",
+            (None, device_id, transfer_no, granted_by))
+
+
+@app.get("/api/v2/library/purchase/status")
+def library_purchase_status(request: Request, device_id: Optional[str] = Query(None)):
+    """当前用户/设备是否已购全库。前端轮询此端点决定放行本地全量下载。"""
+    uid = entitlement.get_user_id_from_request(request)
+    if not uid and not device_id:
+        return {"status": "ok", "purchased": False}
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            if uid:
+                cur.execute(
+                    "SELECT 1 FROM library_purchases WHERE user_id=%s AND purchase_type='library' LIMIT 1",
+                    (uid,))
+                purchased = bool(cur.fetchone())
+            else:
+                cur.execute(
+                    "SELECT 1 FROM library_purchases WHERE device_id=%s AND purchase_type='library' LIMIT 1",
+                    (device_id,))
+                purchased = bool(cur.fetchone())
+    finally:
+        conn.close()
+    return {"status": "ok", "purchased": purchased}
+
+
+@app.post("/api/v2/library/purchase/submit")
+async def library_purchase_submit(image: UploadFile = File(...),
+                                  email: Optional[str] = Form(None),
+                                  request: Request = None,
+                                  platform: Optional[str] = Query(None),
+                                  device_id: Optional[str] = Form(None)):
+    """上传「老非」个人收款码的付款成功截图 → OCR → 金额≈价 + 成功 + 收款人匹配则自动放权。"""
+    uid = entitlement.get_user_id_from_request(request)
+    owner_name, owner_email = _library_owner_snapshot(uid)
+    device_id = (device_id or "").strip()
+    if not uid and not device_id:
+        raise HTTPException(400, "缺少设备标识，请重新打开 App 后重试")
+    email = (email or "").strip()
+    if not email:
+        raise HTTPException(400, "请填写邮箱，用于付款核对与开通通知")
+    if len(email) > 254 or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", email):
+        raise HTTPException(400, "邮箱格式不正确")
+
+    p = entitlement.get_client_platform(request, platform)
+    plat_tag = p if p in ("android", "web", "ios") else "android"
+
+    data = await image.read()
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise HTTPException(400, "截图无效或过大（上限 10MB）")
+
+    from ai_service import extract_payment_proof
+    proof = extract_payment_proof(data)
+    if not proof:
+        raise HTTPException(400, "无法识别截图，请上传清晰的支付成功截图")
+
+    amount = proof.get("amount")
+    status_txt = proof.get("status", "")
+    transfer_no = (proof.get("transfer_no") or "").strip()
+    payee = proof.get("payee", "")
+    if not transfer_no or len(transfer_no) < 8:
+        raise HTTPException(400, "未识别到转账单号，请上传清晰的支付成功截图")
+
+    # 截图存私有目录（防公网暴露）
+    proof_dir = os.getenv("BR_LIBRARY_PROOF_DIR", "/var/www/breezeradio/library-proofs")
+    os.makedirs(proof_dir, exist_ok=True)
+    safe_no = re.sub(r"[^0-9a-zA-Z]", "_", transfer_no)
+    owner_tag = str(uid) if uid else ("dev_" + re.sub(r"[^0-9a-zA-Z]", "_", device_id))[:32]
+    fpath = os.path.join(proof_dir, f"{owner_tag}_{safe_no}.jpg")
+    with open(fpath, "wb") as f:
+        f.write(data)
+
+    # 自动放权判定：金额≈价 + 状态成功 + 收款人匹配（收款人弱信号，模糊包含）
+    amount_ok = (amount is not None) and (abs(float(amount) - LIBRARY_PRICE) < 1.0)
+    success_ok = "成功" in status_txt
+    payee_ok = (LIBRARY_PAYEE in payee) or (payee in LIBRARY_PAYEE) if payee else False
+    auto_grant = amount_ok and success_ok and payee_ok
+    review_note = []
+    if not amount_ok:
+        review_note.append("amount_mismatch:%s" % amount)
+    if not payee_ok:
+        review_note.append("payee_mismatch")
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM library_purchase_proofs WHERE transfer_no=%s", (transfer_no,))
+            if cur.fetchone():
+                raise HTTPException(400, "该转账单号已提交过，请勿重复提交")
+            review_status = "verified" if auto_grant else "pending"
+            if auto_grant:
+                _library_grant(cur, uid, (device_id or None), transfer_no, "auto")
+            cur.execute(
+                """INSERT INTO library_purchase_proofs
+                   (user_id, device_id, platform, transfer_no, amount, payee, raw_json,
+                    screenshot_path, status, review_note, contact_email, owner_name, owner_email,
+                    purchase_type, created_at, updated_at)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'library',NOW(),NOW())""",
+                (uid, (device_id or None), plat_tag, transfer_no, amount, payee,
+                 json.dumps(proof, ensure_ascii=False), fpath, review_status,
+                 (";".join(review_note)) or None, email, owner_name, owner_email))
+            proof_id = None
+            cur.execute("SELECT lastval FROM setval(pg_get_serial_sequence('library_purchase_proofs','id'))")
+            proof_id = cur.fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "status": "ok",
+        "purchased": auto_grant,
+        "review": "auto" if auto_grant else "pending",
+        "amount": float(amount) if amount is not None else None,
+        "message": "已开通全库" if auto_grant else "已提交，客服核对后开通",
+    }
+
+
+@app.post("/api/v2/admin/library/purchase/review")
+async def library_purchase_review(request: Request):
+    """admin 人工审核电台库购买凭证：verify 放权 / reject 驳回。"""
+    admin_token = request.headers.get("X-Admin-Token", "")
+    if admin_token != os.getenv("BR_ADMIN_TOKEN", ""):
+        raise HTTPException(403, "forbidden")
+    body = await request.json()
+    proof_id = body.get("proof_id")
+    action = body.get("action")
+    note = body.get("note", "")
+    if action not in ("verify", "reject"):
+        raise HTTPException(400, "action must be verify or reject")
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT user_id, COALESCE(device_id,''), transfer_no FROM library_purchase_proofs
+                   WHERE id=%s AND purchase_type='library'""", (proof_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(404, "凭证不存在")
+            uid, device, transfer_no = row
+            if action == "verify":
+                _library_grant(cur, uid, (device or None), transfer_no, "admin")
+                new_status = "verified"
+            else:
+                new_status = "rejected"
+            cur.execute(
+                """UPDATE library_purchase_proofs
+                   SET status=%s, review_note=COALESCE(%s, review_note), updated_at=NOW()
+                   WHERE id=%s""",
+                (new_status, (note or None), proof_id))
         conn.commit()
     finally:
         conn.close()

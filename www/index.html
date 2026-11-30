@@ -190,6 +190,8 @@
     <script defer src="station-favorites.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script defer src="station-groups.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script defer src="sleep-timer.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="local-db.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
+    <script defer src="radiolist-store.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script defer src="settings.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
     <script defer src="pure-listen.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
 <script defer src="mine-page.js?v=7.20.0&sb=00d8c2426a655f39c4f00d8d0edc4615"></script>
@@ -555,6 +557,24 @@
         </div>
     </div>
 
+    <!-- 本地电台库（本地库为主方案）：下载全量电台到手机本地，离线可听、无需会员。
+         点击开 showLocalDbPanel（状态 + 下载 + 清除）。一行式卡片，与「新台登记」同高 -->
+    <div class="mine-card" id="mineLocalDbCard">
+        <div class="mine-card-title mine-card-clickable" onclick="if(window.showLocalDbPanel)window.showLocalDbPanel()">
+            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><ellipse cx='12' cy='5' rx='9' ry='3'/><path d='M3 5v14a9 3 0 0 0 18 0V5'/><path d='M3 12a9 3 0 0 0 18 0'/></svg></span><span id="mineLocalDbTitle">💾 本地电台库</span>
+            <span class="mine-card-arrow">▸</span>
+        </div>
+    </div>
+
+    <!-- 电台库商店（radiolist 前台）：整库¥99买断 / 探索分类·搜索子集按量计价 / 免费层99台。
+         点击开 showStorePanel（规格 + 计价规则 + 个人收款码下单）。一行式卡片 -->
+    <div class="mine-card" id="mineStoreCard">
+        <div class="mine-card-title mine-card-clickable" onclick="if(window.showStorePanel)window.showStorePanel()">
+            <span class="mine-card-ico" aria-hidden="true"><svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='9' cy='21' r='1'/><circle cx='20' cy='21' r='1'/><path d='M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6'/></svg></span><span id="mineStoreTitle">🛒 电台库商店</span>
+            <span class="mine-card-arrow">▸</span>
+        </div>
+    </div>
+
     <!-- 版本更新：默认一行（标题左 + 右侧「检查更新」动作，与其它栏目同高）；
          正文仅在出现真实更新内容时撑开（sc3 的 MutationObserver 按 body 子元素内联
          display 态切 .mine-body-on）：热更进度文案 / App Store 按钮 / 网页访客 APK 行。
@@ -595,6 +615,11 @@
                             </div>
                             <div class="mine-sub mine-sub-link" id="mineHelpCard" onclick="showHelpGuide()">
                                 <div class="mine-sub-head" id="mineHelpTitle"></div>
+                                <span class="mine-sub-chev">›</span>
+                            </div>
+                            <!-- 电台来源推荐：跳转外链的免费电台列表来源（寰宇听风官方源置顶） -->
+                            <div class="mine-sub mine-sub-link" id="mineSourcesCard" onclick="if(window.showSourcesPanel)window.showSourcesPanel()">
+                                <div class="mine-sub-head" id="mineSourcesTitle">电台来源</div>
                                 <span class="mine-sub-chev">›</span>
                             </div>
                             <div class="mine-sub">

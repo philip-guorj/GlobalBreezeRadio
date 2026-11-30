@@ -124,6 +124,376 @@
     // 兼容别名：index.html「我的」页的「关于」卡片调用的是 window.openAboutPanel
     window.openAboutPanel = window.showAboutPanel;
 
+    // ============ 电台来源推荐 ============
+    // 「我的」页「关于与支持」组入口 → 弹出来源面板。
+    // 定位：解决用户「免费电台从哪找」的问题；同时把自家官网（寰宇听风）作为
+    // 官方源置顶推荐，其余为免费公开来源。点击统一走平台感知的 openExternal
+    // （Capacitor/Android 原生/iOS/Web 全分支），不裸用 window.open。
+    var sourcesOverlay = null;
+
+    // 各来源定义（官方源在首位）。url 为空表示该条不可跳转（纯说明）。
+    // nameKey/descKey/openKey 与 i18n-manager.js 词条严格对应，逐条显式给出，避免拼写漂移。
+    var SOURCES = [
+        { key: 'breeze',   icon: '📻', official: true, url: 'https://radiolist.ccbreeze.cloud/',
+          nameKey: 'srcBreezeName', descKey: 'srcBreezeDesc', openKey: 'srcBreezeOpen' },
+        { key: 'rb',       icon: '🌐', url: 'https://www.radio-browser.info/',
+          nameKey: 'srcRadioBrowserName', descKey: 'srcRadioBrowserDesc', openKey: 'srcVisitOpen' },
+        { key: 'radios',   icon: '📡', url: 'https://www.radios.com/',
+          nameKey: 'srcRadiosName', descKey: 'srcRadiosDesc', openKey: 'srcVisitOpen' },
+        { key: 'myradio',  icon: '📡', url: 'https://www.myradio.com/',
+          nameKey: 'srcMyRadioName', descKey: 'srcMyRadioDesc', openKey: 'srcVisitOpen' },
+        { key: 'wiki',     icon: '📖', url: 'https://en.wikipedia.org/wiki/Category:Radio_stations',
+          nameKey: 'srcWikipediaName', descKey: 'srcWikipediaDesc', openKey: 'srcVisitOpen' }
+    ];
+
+    function _srcText(key, def) {
+        var _t = window.t || function (k) { return k; };
+        var v = _t(key);
+        return (v && v !== key) ? v : def;
+    }
+
+    // 平台感知的外链打开：优先复用 openPrivacyPolicy（它已处理所有端），
+    // 退化兜底再走 window.open（纯 Web）。
+    function openExternal(url) {
+        if (!url) return;
+        if (typeof window.openPrivacyPolicy === 'function') {
+            window.openPrivacyPolicy(url);
+            return;
+        }
+        try { window.open(url, '_blank'); } catch (e) {}
+    }
+
+    window.showSourcesPanel = function() {
+        if (sourcesOverlay && sourcesOverlay.isConnected) { closeSourcesPanel(); return; }
+        console.log('[BR] Station sources panel opened');
+
+        sourcesOverlay = document.createElement('div');
+        sourcesOverlay.className = 'help-overlay';
+        sourcesOverlay.onclick = function(e) {
+            if (e.target === sourcesOverlay) closeSourcesPanel();
+        };
+
+        var panel = document.createElement('div');
+        panel.className = 'help-panel';
+
+        // 关闭按钮
+        var closeBtn = document.createElement('button');
+        closeBtn.className = 'help-close-btn';
+        closeBtn.textContent = '\u2715';
+        closeBtn.onclick = closeSourcesPanel;
+
+        // 标题
+        var title = document.createElement('h2');
+        title.className = 'help-title';
+        title.textContent = _srcText('sourcesPanelTitle', '电台来源');
+        panel.appendChild(closeBtn);
+        panel.appendChild(title);
+
+        // 描述
+        var desc = document.createElement('div');
+        desc.className = 'help-item';
+        desc.innerHTML = '<span class="help-item-icon">💡</span>'
+            + '<span class="help-item-text" style="color:#94a3b8;font-size:13px;">'
+            + _srcText('sourcesPanelDesc', '想找更多免费电台？以下是可靠的全球电台列表来源，点击可直接跳转：')
+            + '</span>';
+        panel.appendChild(desc);
+
+        // 来源列表
+        var list = document.createElement('div');
+        list.className = 'help-list';
+
+        for (var i = 0; i < SOURCES.length; i++) {
+            var s = SOURCES[i];
+            var official = !!s.official;
+
+            var name = _srcText(s.nameKey, official ? '寰宇听风（官方）' : (s.url || ''));
+            var d = _srcText(s.descKey, '');
+            var openLabel = _srcText(s.openKey, '打开');
+
+            var row = document.createElement('div');
+            row.className = 'help-item';
+            row.style.cursor = s.url ? 'pointer' : 'default';
+
+            // 官方源徽标
+            var badge = official
+                ? '<span style="display:inline-block;font-size:11px;color:#0f172a;background:#f0764f;padding:1px 7px;border-radius:9999px;margin-left:6px;vertical-align:middle;font-weight:600;">官方</span>'
+                : '';
+            var nameText = name || s.url;
+
+            row.innerHTML =
+                '<span class="help-item-icon">' + s.icon + '</span>'
+                + '<span class="help-item-text">'
+                + '<div style="color:#f0f4f8;font-size:14px;font-weight:600;overflow-wrap:anywhere;">' + nameText + badge + '</div>'
+                + (d ? '<div style="color:#94a3b8;font-size:12px;margin-top:2px;">' + d + '</div>' : '')
+                + (s.url ? '<div style="color:#f0764f;font-size:13px;margin-top:3px;">' + openLabel + ' ›</div>' : '')
+                + '</span>';
+
+            if (s.url) {
+                (function (url) {
+                    row.onclick = function () { openExternal(url); };
+                })(s.url);
+            }
+
+            list.appendChild(row);
+        }
+
+        panel.appendChild(list);
+        sourcesOverlay.appendChild(panel);
+        document.body.appendChild(sourcesOverlay);
+    };
+
+    window.closeSourcesPanel = function() {
+        if (sourcesOverlay) {
+            sourcesOverlay.remove();
+            sourcesOverlay = null;
+        }
+    };
+
+    // ============ 本地电台库（下载全量 / 状态 / 清除）============
+    // 「本地数据库为主」方案的 UI 层。底层存储是 window.LocalDB（local-db.js，IndexedDB）。
+    // 下载源：www/stations_full.json(.gz)，静态服务（dev-server / nginx gzip_static）。
+    // 全量开放、无需会员、离线可用。
+    // 可用 window.BR_LOCALDB_URL 覆盖下载地址（CDN / 自定义）。
+
+    var localDbOverlay = null;
+
+    function _localdbText(key, def) {
+        var _t = window.t || function (k) { return k; };
+        var v = _t(key);
+        return (v && v !== key) ? v : def;
+    }
+
+    // 当前应下载的数据源：已购全库 → stations_full.json；未购 → 免费层 stations_free.json。
+    // LIBRARY_PRICING.isPurchased() 由 radiolist-store.js 维护（放权后 markPurchased）。
+    function _localDbTier() {
+        try {
+            if (window.LIBRARY_PRICING && window.LIBRARY_PRICING.isPurchased && window.LIBRARY_PRICING.isPurchased()) {
+                return 'full';
+            }
+        } catch (e) { /* ignore */ }
+        return 'free';
+    }
+
+    function _resolveLocalDbUrl() {
+        if (window.BR_LOCALDB_URL) return window.BR_LOCALDB_URL; // 调试/覆盖
+        var tier = _localDbTier();
+        var base = tier === 'full' ? 'stations_full.json' : 'stations_free.json';
+        // Capacitor 原生壳：用绝对 origin 拼，避免 file:// 相对路径歧义
+        try {
+            if (window.location && window.location.origin &&
+                /^(https?:|capacitor:|capacitor-file:)$/.test(window.location.protocol.replace(':', ''))) {
+                return window.location.origin + '/' + base;
+            }
+        } catch (e) { /* ignore */ }
+        return base;
+    }
+
+    // 读本地库状态 → 刷新面板 UI（若面板开着）
+    function refreshLocalDbPanel() {
+        if (!localDbOverlay || !localDbOverlay.isConnected) return;
+        var L = window.LocalDB;
+        var statusEl = localDbOverlay.querySelector('[data-lb=status]');
+        var actEl = localDbOverlay.querySelector('[data-lb=action]');
+        if (!L || !L.isAvailable) {
+            if (statusEl) statusEl.textContent = _localdbText('localDbUnsupported', '当前环境不支持本地数据库（老 WebView / 隐私模式）');
+            if (actEl) { actEl.style.display = 'none'; }
+            return;
+        }
+        L.getMeta().then(function (m) {
+            if (!localDbOverlay || !localDbOverlay.isConnected) return;
+            if (statusEl) {
+                if (m && m.state === 'ready' && (m.count || 0) > 0) {
+                    var when = (m.updated_at) ? String(m.updated_at).slice(0, 10) : '';
+                    var readyKey = (m.tier === 'full') ? 'localDbTierFull' : 'localDbTierFree';
+                    var readyDef = (m.tier === 'full') ? '本地库已就绪（全量）：{0} 个电台' : '本地库已就绪（免费层）：{0} 个电台';
+                    statusEl.textContent = _localdbText(readyKey, readyDef)
+                        .replace('{0}', String(m.count)) + (when ? '（' + when + '）' : '');
+                } else {
+                    statusEl.textContent = _localdbText('localDbNotDownloaded', '尚未下载本地电台库');
+                }
+            }
+            if (actEl) actEl.style.display = '';
+        }).catch(function () { /* ignore */ });
+    }
+
+    window.showLocalDbPanel = function() {
+        if (localDbOverlay && localDbOverlay.isConnected) { closeLocalDbPanel(); return; }
+        console.log('[BR] Local DB panel opened');
+
+        localDbOverlay = document.createElement('div');
+        localDbOverlay.className = 'help-overlay';
+        localDbOverlay.onclick = function(e) {
+            if (e.target === localDbOverlay) closeLocalDbPanel();
+        };
+
+        var panel = document.createElement('div');
+        panel.className = 'help-panel';
+
+        var closeBtn = document.createElement('button');
+        closeBtn.className = 'help-close-btn';
+        closeBtn.textContent = '\u2715';
+        closeBtn.onclick = closeLocalDbPanel;
+
+        var title = document.createElement('h2');
+        title.className = 'help-title';
+        title.textContent = _localdbText('localDbTitle', '本地电台库');
+        panel.appendChild(closeBtn);
+        panel.appendChild(title);
+
+        var list = document.createElement('div');
+        list.className = 'help-list';
+
+        // 说明
+        var desc = document.createElement('div');
+        desc.className = 'help-item';
+        desc.innerHTML = '<span class="help-item-icon">💾</span>'
+            + '<span class="help-item-text" style="color:#94a3b8;font-size:13px;">'
+            + _localdbText('localDbDesc', '下载全量电台到手机本地，离线也能收听，无需会员。')
+            + '</span>';
+        list.appendChild(desc);
+
+        // 状态行
+        var statusRow = document.createElement('div');
+        statusRow.className = 'help-item';
+        statusRow.innerHTML = '<span class="help-item-icon">📊</span>'
+            + '<span class="help-item-text"><span data-lb="status" style="color:#cbd5e1;font-size:13px;">…</span></span>';
+        list.appendChild(statusRow);
+
+        // 按钮区
+        var actRow = document.createElement('div');
+        actRow.className = 'help-item';
+        var _tier = _localDbTier();
+        var _dlLabel = (_tier === 'full')
+            ? _localdbText('localDbDownloadFull', '下载全量电台库（已购）')
+            : _localdbText('localDbDownloadFree', '下载免费电台库（{0} 台）').replace('{0}', String(window.LIBRARY_PRICING ? window.LIBRARY_PRICING.freeTierCount : 99));
+        actRow.innerHTML = '<span class="help-item-icon">⬇️</span>'
+            + '<span class="help-item-text" data-lb="action" style="display:flex;flex-direction:column;gap:8px;width:100%;align-items:stretch;">'
+            +   '<button data-lb="dl" style="width:100%;padding:10px;background:#f0764f;color:#0f172a;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">'
+            +     _dlLabel + '</button>'
+            +   '<button data-lb="upgrade" style="display:none;width:100%;padding:8px;background:none;border:1px solid rgba(240,118,79,.5);color:#f0764f;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;">'
+            +     _localdbText('localDbUpgrade', '🔓 已购？解锁全量电台库') + '</button>'
+            +   '<div data-lb="progress" style="display:none;text-align:center;">'
+            +     '<div data-lb="progress-text" style="color:#f0764f;font-size:12px;"></div>'
+            +     '<div style="height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;margin-top:6px;">'
+            +       '<div data-lb="progress-bar" style="height:100%;width:0;background:#f0764f;transition:width .2s;"></div></div></div>'
+            +   '<button data-lb="clear" style="width:100%;padding:8px;background:none;color:#94a3b8;border:1px solid rgba(255,255,255,.15);border-radius:10px;font-size:13px;cursor:pointer;">'
+            +     _localdbText('localDbClear', '清除本地库') + '</button>'
+            + '</span>';
+        list.appendChild(actRow);
+
+        panel.appendChild(list);
+        localDbOverlay.appendChild(panel);
+        document.body.appendChild(localDbOverlay);
+
+        // 绑定下载 / 清除
+        var dlBtn = localDbOverlay.querySelector('[data-lb="dl"]');
+        var clearBtn = localDbOverlay.querySelector('[data-lb="clear"]');
+        var progressWrap = localDbOverlay.querySelector('[data-lb="progress"]');
+        var progressText = localDbOverlay.querySelector('[data-lb="progress-text"]');
+        var progressBar = localDbOverlay.querySelector('[data-lb="progress-bar"]');
+        var upgradeBtn = localDbOverlay.querySelector('[data-lb="upgrade"]');
+        // 未购时显示「解锁全量」入口，点击进商店面板走放权流程
+        if (upgradeBtn && _localDbTier() !== 'full') upgradeBtn.style.display = '';
+        if (upgradeBtn) {
+            upgradeBtn.onclick = function () {
+                closeLocalDbPanel();
+                if (window.showStorePanel) window.showStorePanel();
+            };
+        }
+
+        dlBtn.addEventListener('click', function () {
+            var L = window.LocalDB;
+            if (!L || !L.isAvailable()) {
+                if (window.showToast) window.showToast(_localdbText('localDbUnsupported', '当前环境不支持本地数据库'), 'warning', 3000);
+                return;
+            }
+            dlBtn.disabled = true;
+            dlBtn.style.opacity = '.6';
+            if (progressWrap) progressWrap.style.display = '';
+            var _dlTier = _localDbTier();
+            if (progressText) progressText.textContent = _localdbText('localDbDownloading', '正在下载并写入本地库…');
+            if (progressBar) progressBar.style.width = '0%';
+
+            var url = _resolveLocalDbUrl();
+            L.downloadFromUrl(url, {
+                onProgress: function (p) {
+                    if (!progressText) return;
+                    if (p.stage === 'download') {
+                        if (p.total) progressBar.style.width = '12%';
+                        progressText.textContent = (_dlTier === 'full')
+                            ? _localdbText('localDbDownloadingFull', '正在下载全量电台…')
+                            : _localdbText('localDbDownloadingFree', '正在下载免费电台库…');
+                    } else if (p.stage === 'import') {
+                        var pct = p.total ? Math.round(p.loaded / p.total * 88) : 12;
+                        progressBar.style.width = (12 + pct) + '%';
+                        progressText.textContent = _localdbText('localDbImporting', '正在写入本地库 {0}%').replace('{0}', String(pct));
+                    }
+                }
+            }).then(function (res) {
+                if (progressText) progressText.textContent = _localdbText('localDbDone', '已就绪：{0} 个电台').replace('{0}', String(res.imported));
+                if (progressBar) progressBar.style.width = '100%';
+                // 记下本次下载的 tier，供状态行区分「免费层 / 全库」
+                L.getMeta().then(function (m) {
+                    if (m) { m.tier = _dlTier; return L.setMeta(m); }
+                }).catch(function () {});
+                if (window.showToast) window.showToast(_localdbText('localDbDoneShort', '本地库已就绪'), 'success', 2500);
+                setTimeout(function () { refreshLocalDbPanel(); }, 300);
+            }).catch(function (err) {
+                console.warn('[LocalDB] 下载失败:', err);
+                if (progressText) progressText.textContent = _localdbText('localDbFail', '下载失败：' + (err.message || err));
+                if (window.showToast) window.showToast(_localdbText('localDbFail', '下载失败'), 'error', 3000);
+            }).finally(function () {
+                dlBtn.disabled = false;
+                dlBtn.style.opacity = '';
+            });
+        });
+
+        clearBtn.addEventListener('click', function () {
+            var L = window.LocalDB;
+            if (!L || !L.isAvailable()) return;
+            var doClear = function () {
+                L.clear().then(function () {
+                    if (window.showToast) window.showToast(_localdbText('localDbCleared', '本地库已清除'), 'info', 2000);
+                    setTimeout(function () { refreshLocalDbPanel(); }, 200);
+                }).catch(function (e) { console.warn('[LocalDB] clear 失败:', e); });
+            };
+            if (window.confirm) {
+                if (window.confirm(_localdbText('localDbClearConfirm', '确定清除本地电台库？（不影响收藏）'))) doClear();
+            } else doClear();
+        });
+
+        refreshLocalDbPanel();
+    };
+
+    window.closeLocalDbPanel = function() {
+        if (localDbOverlay) {
+            localDbOverlay.remove();
+            localDbOverlay = null;
+        }
+    };
+
+    /**
+     * 放权钩子：商店面板确认购买后调用（radiolist-store.js 的 onLibraryPurchased）。
+     * 此时 LIBRARY_PRICING.isPurchased()=true → _resolveLocalDbUrl 自动指向全库，
+     * 直接下载全量进本地库，并 toast 提示。
+     */
+    window.onLibraryPurchased = function() {
+        var L = window.LocalDB;
+        if (!L || !L.isAvailable()) return;
+        // 已下过全库就不用重复下
+        L.getMeta().then(function (m) {
+            if (m && m.state === 'ready' && m.tier === 'full') return;
+            var url = _resolveLocalDbUrl();
+            L.downloadFromUrl(url, {
+                onProgress: function () {}
+            }).then(function (res) {
+                if (window.showToast) window.showToast(_localdbText('localDbTierFull', '全量电台库已就绪：{0} 个电台').replace('{0}', String(res.imported)), 'success', 3500);
+            }).catch(function () {
+                if (window.showToast) window.showToast(_localdbText('localDbDownloadFull', '全量下载失败，可稍后在「本地电台库」重试'), 'warning', 3500);
+            });
+        }).catch(function () {});
+    };
+
     // ============ 隐私政策 ============
 
     // 在线地址，须与 App Store Connect 的「隐私政策 URL」保持一致：<https://breezeradio.com.cn/privacy/>

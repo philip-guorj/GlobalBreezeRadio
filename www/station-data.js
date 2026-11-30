@@ -786,10 +786,88 @@
         }
     }
 
-    // 在 loadStationsFromAPI 中重置喜好模式
+    // ===== 本地电台库优先（本地库为主方案，#8）=====
+    // 主列表（all / 语言筛选）在「本地库已下载」时，用本地全量数据渲染，
+    // 离线可听、不受 VIP 门控；专用页（收藏/新台/排行/推荐）与加载更多仍走原 API。
+    // 未下载（meta 非 ready）或本地读取异常 → 完整回退原 API，零行为变化。
+    // 手动回滚开关：localStorage.br_localdb_readoff === '1' 即强制走 API。
+
+    function _localDbReadOff() {
+        try { return localStorage.getItem('br_localdb_readoff') === '1'; } catch (e) { return false; }
+    }
+
+    // 本地库是否「已下载且有条目」（异步）
+    function _localDbReady() {
+        if (_localDbReadOff()) return Promise.resolve(false);
+        var L = window.LocalDB;
+        if (!L || typeof L.isAvailable !== 'function' || !L.isAvailable()) return Promise.resolve(false);
+        return L.getMeta().then(function (m) {
+            return !!(m && m.state === 'ready' && (m.count || 0) > 0);
+        }).catch(function () { return false; });
+    }
+
+    // 从本地库取全量（可选按 currentLanguage 过滤），渲染主列表。
+    // 成功返回 true；本地为空/异常返回 false（调用方据此回退 API）。
+    async function _loadMainListFromLocal() {
+        var L = window.LocalDB;
+        if (!L) return false;
+        var all = await L.getAll();
+        if (!all || all.length === 0) return false;
+
+        var list = all;
+        var cw = (typeof currentLanguage === 'string') ? currentLanguage : '';
+        if (cw && cw !== 'all') {
+            var kw = cw.toLowerCase();
+            list = all.filter(function (s) {
+                return s && s.language && String(s.language).toLowerCase().indexOf(kw) !== -1;
+            });
+        }
+        // 安全源模式（iOS 包过滤商业源），与 API 路径口径一致
+        if (window.SafeSources && typeof window.SafeSources.filterList === 'function') {
+            list = window.SafeSources.filterList(list);
+        }
+        // 去重（同流地址）
+        var seen = {};
+        list = list.filter(function (s) {
+            var k = '';
+            try { k = (s && (resolveStreamUrl(s) || s.station_uuid)) || ''; } catch (e) { k = (s && s.station_uuid) || ''; }
+            if (!k || seen[k]) return false;
+            seen[k] = 1;
+            return true;
+        });
+
+        if (list.length === 0) return false; // 本地空 → 交 API 兜底
+
+        BRState.setStations(list);
+        try { currentOffset = 0; } catch (e) {}
+        window._dataIsLangFiltered = !!cw;
+        if (_currentPage !== 'favorites') {
+            try { displayStations(list, true); } catch (e) { console.warn('[LocalDB] displayStations 失败:', e); }
+        }
+        if (window._refreshCategoryPages) { try { window._refreshCategoryPages(); } catch (e) {} }
+        console.log('[LocalDB] 主列表本地渲染', list.length, '台 (lang=' + (cw || 'all') + ')');
+        return true;
+    }
+
+    // 在 loadStationsFromAPI 中重置喜好模式 + 本地库优先
     const _origLoadStationsFromAPI = loadStationsFromAPI;
-    loadStationsFromAPI = function(isLoadMore) {
+    loadStationsFromAPI = async function(isLoadMore) {
         _isPreferenceMode = false;
+
+        // 仅「首次加载 + 主列表场景」尝试本地库；专用页/加载更多恒走原 API（向后兼容）
+        var _cw = (typeof currentLanguage === 'string') ? currentLanguage : '';
+        var _special = ['favorites', 'new', 'ranking', 'recommend'];
+        var _mainScene = !isLoadMore && _special.indexOf(_cw) === -1;
+        if (_mainScene) {
+            try {
+                if (await _localDbReady()) {
+                    var _okLocal = await _loadMainListFromLocal();
+                    if (_okLocal) return; // 本地成功 → 短路，不再回 API
+                }
+            } catch (e) {
+                console.warn('[LocalDB] 本地读失败，回退 API:', e);
+            }
+        }
         return _origLoadStationsFromAPI(isLoadMore);
     };
 
