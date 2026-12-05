@@ -44,7 +44,7 @@ from scripts.build_lock import acquire  # noqa: E402
 from scripts.deploy_sandbox import (  # noqa: E402
     APK_NAME, BRIDGE_NAME, REMOTE_DIR, SANDBOX_DOMAIN, SANDBOX_TOKEN, _assert_target,
     _copytree_sandbox, _http_get, _inject_bridge, _inject_sb_token, _local_index_meta,
-    _read_remote_text, _read_version, _rewrite_domain, _sftp_put_verify, _with_token,
+    _read_remote_text, _read_version, _rewrite_apk_name, _rewrite_domain, _sftp_put_verify, _with_token,
 )
 from scripts.ssh_client import get_ssh_client, run  # noqa: E402
 from scripts.minify_www import minify_build_dir  # noqa: E402
@@ -287,6 +287,9 @@ def build_sandbox_www(client, sftp):
     if left:
         print(f"  ⚠️ {left} 处未改写（与 deploy_sandbox 一致，逐条列出供审查）：")
         report_leftover(SB_WWW)
+    # 站内「下载 App」地址必须指向沙箱包，否则测试者会下到生产包名的老 APK
+    # （2026-12-05：/breezeradio.apk = com.globalbreeze.radio / 6.2.6，装不上）
+    _rewrite_apk_name(SB_WWW)
     _inject_bridge(SB_WWW, vn)
     _inject_sb_token(SB_WWW)   # 与 deploy_sandbox 一致：子资源追加 &sb=<token>，否则与站点 index.html 不同
     # 站点自 1303 起全量 minify（esbuild）：内置源必须走同一管线，才能与站点清单逐字节对照

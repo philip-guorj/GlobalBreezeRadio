@@ -37,7 +37,13 @@ import psycopg2.extras  # type: ignore
 from curation import country_geo as geo  # noqa: E402
 
 # 连接参数（生产凭据不进仓库；从环境变量/配置文件读）
-DEFAULT_DSN = "host=localhost dbname=radiobreeze user=br_admin password=secret"
+import os  # noqa: E402
+DEFAULT_DSN = "host={host} dbname={db} user={user} password={pw}".format(
+    host=os.getenv("BR_DB_HOST", "localhost"),
+    db=os.getenv("BR_DB_NAME", "radiobreeze"),
+    user=os.getenv("BR_DB_USER", "br_admin"),
+    pw=os.getenv("BR_DB_PASSWORD", ""),
+)
 
 
 # ---------------------------------------------------------------------------

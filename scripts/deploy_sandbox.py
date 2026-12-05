@@ -202,6 +202,42 @@ def _rewrite_domain(tmp_www):
                 files += 1
                 hits += c1 + c2
     print(f"  ✅ 域名改写: {files} 个文件 / {hits} 处 -> {NEW_HOST}")
+
+
+def _rewrite_apk_name(tmp_www):
+    """把站点里指向生产 APK 的下载地址改成本沙箱包名。
+
+    背景（2026-12-05 实锤）：前端三处硬编码 ``/breezeradio.apk``
+    （settings.js 的 downloadAndroidApk 回退、station-categories-3.js 的
+    「版本更新」卡片与下载回退）。服务器上 ``/breezeradio.apk`` 是
+    **生产包名 com.globalbreeze.radio 的 6.2.6/968 老包**；沙箱站点不改写就会让
+    测试者下到生产老包 —— 手机上已装更高 versionCode 的生产 App 时属降级安装，
+    Android 直接拒绝，报错文案常为「签名不一致 / 应用未安装」，极易误判成签名问题。
+
+    与 _rewrite_domain 分开的原因：那些地址是相对路径，文件里未必出现生产域名，
+    域名改写前的 ``if PROD_HOST not in txt: continue`` 会把它们整批跳过。
+    """
+    files = hits = 0
+    for root, dirs, fnames in os.walk(tmp_www):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        for fn in fnames:
+            if not fn.lower().endswith(TEXT_EXT):
+                continue
+            fp = os.path.join(root, fn)
+            raw = open(fp, "rb").read()
+            try:
+                txt = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if "/breezeradio.apk" not in txt:
+                continue
+            n = txt.count("/breezeradio.apk")
+            new = txt.replace("/breezeradio.apk", "/" + APK_NAME)
+            with open(fp, "wb") as fh:
+                fh.write(new.encode("utf-8"))
+            files += 1
+            hits += n
+    print(f"  ✅ APK 下载地址改写: {files} 个文件 / {hits} 处 -> /{APK_NAME}")
     left = 0
     for root, dirs, fnames in os.walk(tmp_www):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
@@ -544,6 +580,7 @@ def main(dry_run=False, skip_health=False, skip_api=False, sync_env=False, min_a
         _copytree_sandbox(WWW_DIR, tmp_www)
         _swap_sandbox_icon(tmp_www)
         _rewrite_domain(tmp_www)
+        _rewrite_apk_name(tmp_www)
         _inject_bridge(tmp_www, vn)
         _inject_sb_token(tmp_www)
 

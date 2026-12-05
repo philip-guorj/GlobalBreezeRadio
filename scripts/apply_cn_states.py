@@ -1,7 +1,7 @@
 """批量用 Excel 更新 state 到数据库"""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from scripts.ssh_client import get_ssh_client, run
+from scripts.ssh_client import get_ssh_client, run, get_db_password
 from openpyxl import load_workbook
 
 wb = load_workbook(os.path.join(os.path.dirname(__file__), '..', 'docs', 'cn_stations new.xlsx'))
@@ -17,7 +17,7 @@ for r in range(2, ws.max_row + 1):
         groups[state].append(name.replace("'", "''"))
 
 client = get_ssh_client()
-pw = os.environ.get("BR_DB_PASSWORD", "")
+pw = get_db_password()
 total = 0
 
 for state, names in groups.items():

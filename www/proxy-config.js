@@ -329,7 +329,12 @@
         var marker = '/proxy/audio?url=';
         var i = cur.indexOf(marker);
         if (i < 0) return cur;   // 非代理 URL → 本身就是源站直连
-        try { return decodeURIComponent(cur.substring(i + marker.length)); }
+        var rest = cur.substring(i + marker.length);
+        // 去掉尾部 &sig=<签名>（或 &sig 在其它参数之前）：签名不属于源站 URL，
+        // 否则解码后会把 "&sig=xxx" 当成源站地址的一部分，出口降级链全废。
+        var cut = rest.indexOf('&sig=');
+        if (cut >= 0) rest = rest.substring(0, cut);
+        try { return decodeURIComponent(rest); }
         catch (e) { return cur; }
     }
 
@@ -355,12 +360,22 @@
         return cur.indexOf('https://') === 0 ? 0 : 3;
     }
 
+    // 主代理 URL 统一构造：需要带防盗链签名（proxy-sign.js 缓存命中时）。
+    // 所有「出口 1」都必须走这里，否则会出现同一台两种 URL 导致容灾链误判。
+    function _proxyAudioUrl(orig) {
+        var u = (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=')
+            + encodeURIComponent(orig);
+        try {
+            var _sig = (window._BRProxySig && typeof window._BRProxySig.get === 'function')
+                ? window._BRProxySig.get(orig) : '';
+            if (_sig) u += '&sig=' + _sig;
+        } catch (e) { /* 忽略：无签名仍可走来源白名单 */ }
+        return u;
+    }
+
     function _exitUrlOf(idx, orig) {
         if (idx === 0) return orig.replace(/^http:\/\//, 'https://');
-        if (idx === 1) {
-            return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=')
-                + encodeURIComponent(orig);
-        }
+        if (idx === 1) return _proxyAudioUrl(orig);
         if (idx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(orig);
         return orig.replace(/^https:\/\//, 'http://');  // 3：明文兜底
     }
@@ -494,7 +509,7 @@
     // 与 BR_FAILOVER._exitUrlOf 逻辑对称，供 station-manager.getAudioUrl 查表优先用
     function brGetExitUrl(host, origUrl, exitIdx) {
         if (exitIdx === 0) return origUrl.replace(/^http:\/\//, 'https://');
-        if (exitIdx === 1) return (CONFIG.cloudProxyUrl || 'https://breezeradio.com.cn/proxy/audio?url=') + encodeURIComponent(origUrl);
+        if (exitIdx === 1) return _proxyAudioUrl(origUrl);
         if (exitIdx === 2) return BR_CF_WORKER_PROXY_URL + encodeURIComponent(origUrl);
         return null;
     }
@@ -506,6 +521,7 @@
     window.brInvalidateExit = brInvalidateExit;
     window.brGetExitUrl = brGetExitUrl;
     window.brSeedExitFromServer = brSeedExitFromServer;   // 补环：seed 服务端聚合的最快出口
+    window._brProxyAudioUrl = _proxyAudioUrl;             // 带防盗链签名的主代理 URL（统一构造）
     window._exitIndexOf = _exitIndexOf;
     // HLS（MSE）专用：取「当前出口的下一个备用出口 URL」，供 station-hls.js 做 hls.loadSource 降级
     window.brNextExitUrlForHls = function(origUrl, curUrl) {

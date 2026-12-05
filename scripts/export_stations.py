@@ -136,7 +136,7 @@ def fetch_rows(args):
 
 def to_json(rows, args, meta):
     payload = {"source": meta["source"], "exported_at": meta["exported_at"],
-               "count": len(rows), "stations": rows}
+               "filters": meta.get("filters", {}), "count": len(rows), "stations": rows}
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 

@@ -10,6 +10,12 @@
             --brand-soft: rgba(229,62,62,0.15);
             --brand-border: rgba(229,62,62,0.3);
             --brand-glow: rgba(229,62,62,0.4);
+            /* 热度（累计收听）文字色（2026-12-05 用户要求「红色太扎眼，要舒服」）。
+               原 #dc2626 饱和度 72%，在暖白卡片上过于抢眼。改用同族暖棕：
+               饱和度降到 45%，对比度 5.23:1（白底）/ 7.29:1（暗底 #171310），均超 WCAG AA 4.5:1。
+               为什么不用纯灰：热度是有语义的数据标签，需与台名灰、延迟圆点区分开。
+               暗色值在 html.br-dark-mode 里覆盖。 */
+            --heat-color: #9e5b3c;
             --warning: #ffd700;
             --warning-light: #fff3b2;
             --success: #43e97b;
@@ -499,7 +505,7 @@
 
         .station-item .station-heat {
             font-size: var(--font-11);
-            color: #dc2626;
+            color: var(--heat-color, #9e5b3c);
             font-weight: 500;
             white-space: nowrap;
             flex-shrink: 0;
@@ -1722,6 +1728,9 @@
             --brand-soft: rgba(229,62,62,0.15);
             --brand-border: rgba(229,62,62,0.3);
             --brand-glow: rgba(229,62,62,0.4);
+            /* 热度文字暗色值：底色 #171310 上 7.29:1。比浅色提亮、略增饱和，
+               避免暖棕在暗底上「糊成一片」失去可读性。 */
+            --heat-color: #cf9678;
         }
 
         html.br-dark-mode body {
@@ -2432,6 +2441,38 @@
             display: flex;
             align-items: center;
         }
+        /* 【热度】首页/推荐方卡的累计收听。
+   结构约束（与延迟圆点、音质签同源）：方卡内 .recommend-card-meta 被归零
+   （display:block; width:0; height:0，仅作挂载点），圆点绝对定位钉左下(7px/5px)、
+   音质签钉右下(7px/5px)。故热度同样绝对定位、钉底部中央，避开两者；
+   实测 74px 卡：圆点 7~12、音质签 53~67，中央余量 12~53 足够容纳「1.8k/9.9万」。 */
+#pageHome .recommend-grid .recommend-card .recommend-card-heat,
+.category-content .recommend-grid .recommend-card .recommend-card-heat {
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    transform: translateX(-50%);
+    font-size: var(--font-9);
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--heat-color, #9e5b3c);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.recommend-card-meta .recommend-card-heat {
+    font-size: 10px;
+    line-height: 1;
+    color: var(--heat-color, #9e5b3c);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-right: 3px;
+}
         .category-card-meta .category-card-dot,
         .station-card-meta .station-card-dot,
         .recommend-card-meta .recommend-card-dot {
@@ -7535,7 +7576,10 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
 .explore-results .category-grid .category-card-meta:empty {
     display: none;
 }
-#pageHome .recommend-grid .recommend-card-meta > :not(.q-tag):not(.recommend-card-dot),
+/* 方卡只留台标、台名、收藏星、真实音质、延迟圆点与热度；国旗等其余信息进详情。
+   ⚠️ 白名单式规则：新增 meta 内元素必须同步加进 :not()，否则会被整条规则隐藏
+   （2026-12-05：热度 .recommend-card-heat 首版就被这条规则吃掉）。 */
+#pageHome .recommend-grid .recommend-card-meta > :not(.q-tag):not(.recommend-card-dot):not(.recommend-card-heat),
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta > :not(.q-tag):not(.station-card-dot),
 .explore-results .category-grid .category-card-meta > :not(.q-tag):not(.category-card-dot) {
     display: none;

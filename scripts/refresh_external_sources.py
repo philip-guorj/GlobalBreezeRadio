@@ -234,7 +234,7 @@ def main():
         conn.close()
     print('[db] 已有 URL %d / 台名 %d' % (len(url_map), len(name_map)), flush=True)
 
-    new_rows, alt_rows, seen = [], [], set()
+    new_rows, alt_rows, seen, seen_new_names = [], [], set(), set()
     for r in rows:
         k = norm_url(r['url'])
         if not k or k in seen:
@@ -243,15 +243,17 @@ def main():
         if k in url_map:
             continue
         nm = norm_name(r['name'])
-        if nm and nm in name_map:
-            alt_rows.append({'station_uuid': name_map[nm], 'url': r['url'],
-                             'genre': r.get('genre', ''), 'name': r['name']})
+        if nm and (nm in name_map or nm in seen_new_names):
+            # 同名不同源 → 只给库里已有的台记备用源；本轮刚新增的台不记（它本身就是源）
+            if nm in name_map:
+                alt_rows.append({'station_uuid': name_map[nm], 'url': r['url'],
+                                 'genre': r.get('genre', ''), 'name': r['name']})
             continue
         if len(new_rows) >= args.max_new:
             continue
         new_rows.append(r)
         if nm:
-            name_map[nm] = 'pending'  # 同轮内去重
+            seen_new_names.add(nm)  # 同轮内去重，不污染 name_map（它只存真实 station_uuid）
 
     print('[diff] 新增 %d 条 / 备用源 %d 条（上限 %d）' % (len(new_rows), len(alt_rows), args.max_new), flush=True)
     if args.dry_run:

@@ -1183,10 +1183,15 @@ function countryToFlag(code) {
     return String.fromCodePoint(0x1F1E6 + cc.charCodeAt(0) - 65, 0x1F1E6 + cc.charCodeAt(1) - 65);
 }
 
+// 热度火焰阈值（2026-12-05 校准）：
+// 原值 10000/50000 与真实数据严重脱节——全库 active 66,425 台里点击量
+// 最高仅 3,848、p99=115、≥10000 的为 0 台，等于火焰图标从未出现过。
+// 现按真实分位重定：🔥 ≥1000（24 台）、🔥🔥 ≥2000（7 台），
+// 「全球热播」前 30 台（最低 933）恰好能形成有梯度的头部标记。
 function heatLevel(clicks) {
     if (!clicks) return '';
-    if (clicks >= 50000) return '🔥🔥';
-    if (clicks >= 10000) return '🔥';
+    if (clicks >= 2000) return '🔥🔥';
+    if (clicks >= 1000) return '🔥';
     return '';
 }
 
@@ -1395,6 +1400,11 @@ function displayStations(stationList, showMoreButton, forceShow) {
 
     listEl.innerHTML = html;
     updateHeaderPlaceholder();
+
+    // 代理签名预取：为前 30 台提前拿 sig，点播时同步拼 URL 就不会退化成无签名
+    if (window._BRProxySig && typeof window._BRProxySig.prefetch === 'function') {
+        window._BRProxySig.prefetch(validStations, 30);
+    }
 
     // 意图预取（①）：hover/focus 卡片时，提前预取该台 + 下一台。
     // 幂等：listEl._intentBound 保证只挂一次委托；warm/warmIntent 内部

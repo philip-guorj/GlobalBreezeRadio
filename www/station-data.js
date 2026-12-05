@@ -133,6 +133,16 @@
     // ⚠️ 切勿在本文件重复声明同名标识符：两个文件都是全局脚本，重复声明会让整份文件抛
     //    "Identifier 'xxx' has already been declared" 而完全不执行（曾导致首页电台列表为空）。
 
+    // 主代理 URL 统一构造（唯一真源在 proxy-config.js 的 _proxyAudioUrl）：
+    // 负责带防盗链签名 sig。取不到签名/文件未加载时回退到裸 URL（服务端走来源白名单），
+    // 保证「签名链路异常 ≠ 播不了」。
+    function _brProxyAudio(url) {
+        try {
+            if (typeof window._brProxyAudioUrl === 'function') return window._brProxyAudioUrl(url);
+        } catch (e) { /* 忽略 */ }
+        return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+    }
+
     function getAudioUrl(station) {
         // 先剥净历史脏数据可能残留的路由前缀（曾出现 playDirectUrl 把 tencent://https://...
         // 原样存成 station.url，并经 localStorage / 云收藏扩散）。不剥净的话下面会再叠一层 →
@@ -241,7 +251,7 @@
                 if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_fhHost)) {
                     console.log('[getAudioUrl] FOREIGN_HLS 直连已记失败，改用主代理:',
                         url.substring(0, 60));
-                    return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+                    return _brProxyAudio(url);
                 }
                 console.log('[getAudioUrl] FOREIGN_HLS_HOSTS 命中，直连优先（主代理兜底）:',
                     url.substring(0, 60));
@@ -269,7 +279,7 @@
                 && window.isDomesticDirectUrl(url);
             if (_isCnWhitelist && !_isServerOffline) {
                 console.log('[getAudioUrl] 国内白名单 http 音频 → 走主代理(Mixed Content 防护):', url.substring(0, 60));
-                return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+                return _brProxyAudio(url);
             }
             // 【2026-11-05 P0-2】该 host 近期有「https 升级直连失败」记录 → 直接走主代理：
             // 首次升级失败的即时降级在 player-core.js 播放 catch 里记表（brMarkDirectFailed），
@@ -280,7 +290,7 @@
             if (!_isServerOffline && typeof window.brShouldProxyDirect === 'function'
                 && window.brShouldProxyDirect(_brHttpHost)) {
                 console.log('[getAudioUrl] 直连失败记录命中，改走主代理:', url.substring(0, 60));
-                return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+                return _brProxyAudio(url);
             }
             console.log('[getAudioUrl] http 音频 → 升级 https 直连(Mixed Content 防护):', url.substring(0, 60));
             return url.replace('http://', 'https://');
@@ -312,7 +322,7 @@
         }
         // 无学习表记录：直连优先，看门狗 6s 无数据切主代理并记入直连失败表
         if (typeof window.brShouldProxyDirect === 'function' && window.brShouldProxyDirect(_brHost)) {
-            return 'https://breezeradio.com.cn/proxy/audio?url=' + encodeURIComponent(url);
+            return _brProxyAudio(url);
         }
         return url.replace(/^http:\/\//, 'https://');
     }

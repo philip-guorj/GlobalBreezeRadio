@@ -17,11 +17,11 @@ from typing import Optional, Tuple
 if sys.stdout.encoding and sys.stdout.encoding.upper() in ("GBK", "GB2312", "CP936"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-# 加载 .env（本地开发用）
+# 加载 .env（本地开发用）：按项目根目录定位，避免从不同 cwd 运行时读不到
 try:
     from dotenv import load_dotenv
 
-    load_dotenv()
+    load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
 except ImportError:
     pass
 
@@ -39,6 +39,22 @@ def get_config() -> dict:
         "password": PASSWORD,
         "remote_dir": REMOTE_DIR,
     }
+
+
+def get_db_password() -> str:
+    """获取运维脚本使用的 DB 密码（显式 export 优先，其次本地 .env）。
+
+    返回的是已做 shell 转义、可直接嵌入远端命令 ``PGPASSWORD={pw}`` 的值。
+    未配置时直接报错，避免 psql 卡在密码提示。
+    """
+    import shlex
+
+    pw = os.getenv("BR_DB_PASSWORD", "")
+    if not pw:
+        raise RuntimeError(
+            "BR_DB_PASSWORD 未设置：请先 export BR_DB_PASSWORD=... 或在项目 .env 中配置"
+        )
+    return shlex.quote(pw)
 
 
 def get_ssh_client() -> "paramiko.SSHClient":
