@@ -275,7 +275,10 @@ def _rollback_app_version(sftp, remote_ver, backup_text):
 # 否则热更包会膨胀到比 APK 还大（9MB+）。此类资源应随 APK 或独立大资源包分发。
 ZIP_SKIP_DIRS = {"vendor_v2", "learn"}
 ZIP_SKIP_EXTS = {".bak", ".py", ".xlsx", ".txt", ".md", ".log"}
-ZIP_SKIP_NAMES = {"cn_stations_check.txt", "verify_syntax.py"}
+# sandbox-*.js：沙箱专用桥，内部硬编码 dev 域名 + sandbox token。热更包是给生产设备用的，
+# 一旦打进去，任何人解开 web-updates/*.zip 即可读出 token（2026-12-06 起排除）。
+ZIP_SKIP_NAMES = {"cn_stations_check.txt", "verify_syntax.py",
+                  "sandbox-bridge.js", "sandbox-media-fix.js"}
 
 
 def _zip_excluded(rel: str, filename: str) -> bool:

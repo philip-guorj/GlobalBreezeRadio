@@ -178,14 +178,16 @@ def main():
                 n2 = _apply_delete(cur, "listening_anon_log", af) if af else 0
                 reduced = 0
                 for sid, n in per_station.items():
+                    # 2026-12-05：历史行数对应的是「本站会话数」，故回减 local_clicks，
+                    # 不再动 clickcount（后者只存 radio-browser 外部基线）
                     cur.execute(
-                        "UPDATE stations SET clickcount = GREATEST(COALESCE(clickcount, 0) - %s, 0) "
+                        "UPDATE stations SET local_clicks = GREATEST(COALESCE(local_clicks, 0) - %s, 0) "
                         "WHERE id::text = %s", (n, sid))
                     reduced += cur.rowcount
                 total_deleted += n1 + n2
                 total_click_adj += sum(per_station.values())
                 print(f"  第 {pass_no} 轮：删 user_history {n1} 行 / anon {n2} 行，"
-                      f"clickcount -{sum(per_station.values())}（{reduced} 个电台）")
+                      f"local_clicks -{sum(per_station.values())}（{reduced} 个电台）")
 
             print(f"\n合计删除 {total_deleted} 行，clickcount 回减 {total_click_adj} 次")
 

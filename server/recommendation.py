@@ -232,7 +232,7 @@ def build_profile(cur, uid=None, device_id=None):
 
 # ============ 候选行字段（与旧 /api/v2/*/recommendations 兼容） ============
 _STATION_FIELDS = ("s.id, s.station_uuid, s.name, s.country, s.countrycode, s.language, "
-                   "s.tags, s.codec, s.bitrate, s.clickcount, s.delay_ms, "
+                   "s.tags, s.codec, s.bitrate, s.heat AS clickcount, s.delay_ms, "
                    "s.url, s.url_resolved, s.favicon, s.homepage, "
                    "s.audio_speech_rate, s.audio_type")
 
@@ -258,7 +258,7 @@ def hot_candidates(cur, limit: int) -> list[dict]:
     """纯热门兜底"""
     cur.execute(
         f"""SELECT {_STATION_FIELDS} FROM stations s
-            WHERE s.delay_ms > 0 ORDER BY s.clickcount DESC, s.delay_ms ASC
+            WHERE s.delay_ms > 0 ORDER BY s.heat DESC, s.delay_ms ASC
             LIMIT %s""", (limit,))
     cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
             "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
@@ -272,7 +272,7 @@ def hot_candidates_weighted(cur, limit: int, user_cc: str) -> list[dict]:
     pool = max(limit * 6, 120)
     cur.execute(
         f"""SELECT {_STATION_FIELDS} FROM stations s
-            WHERE s.delay_ms > 0 ORDER BY s.clickcount DESC, s.delay_ms ASC
+            WHERE s.delay_ms > 0 ORDER BY s.heat DESC, s.delay_ms ASC
             LIMIT %s""", (pool,))
     cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
             "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",
@@ -311,7 +311,7 @@ def recall_main(cur, profile, limit=MAIN_RECALL_LIMIT, user_cc: str = None) -> l
     cur.execute(
         f"""SELECT {_STATION_FIELDS} FROM stations s
             WHERE {where} AND s.delay_ms > 0
-            ORDER BY s.clickcount DESC, s.delay_ms ASC
+            ORDER BY s.heat DESC, s.delay_ms ASC
             LIMIT %s""", params)
     cols = ["id", "station_uuid", "name", "country", "countrycode", "language",
             "tags", "codec", "bitrate", "clickcount", "delay_ms", "url",

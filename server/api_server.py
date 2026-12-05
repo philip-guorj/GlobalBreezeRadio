@@ -22,6 +22,7 @@ from collections import OrderedDict
 from urllib.parse import urlparse, urljoin, quote
 import threading
 import time
+import hmac
 import functools
 import inspect
 import os
@@ -1054,7 +1055,7 @@ def _start_cache_warmup():
                 with _suconn.cursor() as _cur:
                     _cur.execute(
                         "SELECT station_uuid::text FROM stations "
-                        "WHERE is_active = true ORDER BY clickcount DESC NULLS LAST LIMIT 12"
+                        "WHERE is_active = true ORDER BY heat DESC NULLS LAST LIMIT 12"
                     )
                     _hot_uuids = [r[0] for r in _cur.fetchall()]
             finally:
@@ -2307,13 +2308,16 @@ def record_history(request: Request, req: HistoryRecord = Depends(_history_reque
                        VALUES (%s,%s,%s,%s,NOW(),%s,%s,%s,%s,%s,%s)""",
                     (uid, resolved_sid, req.duration, req.source, ip, req.session_id or None, req.device_id or None, nickname or None, req.client or '', req.client_version or ''),
                 )
-                cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (resolved_sid,))
+                # 【热度】2026-12-05：只累加本站会话数 local_clicks，不动 clickcount。
+                # clickcount 现在专指 radio-browser 带来的外部累计点击量（新电台入库时带入）；
+                # 展示/排序统一用生成列 heat = clickcount + local_clicks。
+                cur.execute("UPDATE stations SET local_clicks = local_clicks + 1 WHERE id = %s", (resolved_sid,))
                 # 实时累加收听总时长
                 cur.execute(
                     "UPDATE users SET total_listening_duration = COALESCE(total_listening_duration, 0) + %s WHERE id = %s",
                     (req.duration, uid),
                 )
-                print(f"[history] INSERT: user={uid}, station={resolved_sid}, duration={req.duration}s, source={req.source} | clickcount+1")
+                print(f"[history] INSERT: user={uid}, station={resolved_sid}, duration={req.duration}s, source={req.source} | local_clicks+1")
 
             # 挂机识别（登录用户）：同 station 24h 内 ≥2 次顶满 7200 → 停累计 + 打标
             if req.duration >= MAX_LISTEN_DURATION_SEC and _idle_farm_user_strike(cur, uid, resolved_sid):
@@ -2413,7 +2417,7 @@ def log_anonymous_listen(req: ListenRecord, request: Request):
                     "VALUES (%s, %s, %s, %s, %s, NOW(), %s, %s, %s)",
                     (ip, req.device_id, str(req.station_id), req.duration, req.source, req.session_id or None, req.client or '', req.client_version or ''),
                 )
-                cur.execute("UPDATE stations SET clickcount = clickcount + 1 WHERE id = %s", (str(req.station_id),))
+                cur.execute("UPDATE stations SET local_clicks = local_clicks + 1 WHERE id = %s", (str(req.station_id),))
             # 挂机识别：同 station 连续 2 次顶满 7200 → 把最近 24h 的顶满行打标 idle-farm
             # （打标的行不再进时长聚合，也不再被 strike 计数）
             if _is_idle_farm(cur, ip, str(req.station_id)):
@@ -2585,17 +2589,23 @@ def _top_stations_rows(cur, scope, key, limit, mode="decay", exclude_ids=None):
     # （user_history 有 FK 保证，无需过滤。）
     exist = "" if scope != "device" else " AND uh.station_id IN (SELECT id FROM stations)"
     params.append(limit)
+    # 【热度】必须带热度值：首页「猜你喜欢 = 常听 Top6 + AI 推荐6」，
+    # 其中 AI 推荐来自 recommendation.py（其 SELECT 含 heat），而常听这条
+    # 查询原先漏了该列 —— 导致同一栏目里「AI 推荐 6 张有热度、常听 6 张没有」。
+    # 前端 _buildRecommendCard 依赖 station.clickcount 渲染热度，故用 heat 别名成
+    # clickcount 输出（2026-12-05 起 clickcount 列只存 radio-browser 外部基线）。
     sql = ("SELECT uh.station_id, "
            "COALESCE(s.name, {nick}) AS station_name, "
            "s.url_resolved, s.favicon, s.country, s.countrycode, s.language, "
-           "s.delay_ms, s.audio_speech_rate, s.audio_type, "
+           "s.delay_ms, s.audio_speech_rate, s.audio_type, s.heat AS clickcount, "
            "SUM(uh.duration) AS total_duration, COUNT(*) AS play_count, "
            "MAX(uh.played_at) AS last_played_at, "
            "{weight} AS listen_weight "
            "FROM {table} uh LEFT JOIN stations s ON uh.station_id = s.id "
            "WHERE uh.{key_col} = %s AND uh.duration >= {min_sec}{exist} {window}{extra} "
            "GROUP BY uh.station_id, s.name, s.url_resolved, s.favicon, s.country, "
-           "s.countrycode, s.language, s.delay_ms, s.audio_speech_rate, s.audio_type "
+           "s.countrycode, s.language, s.delay_ms, s.audio_speech_rate, s.audio_type, "
+           "s.heat "
            "{order} LIMIT %s").format(
         nick=nick, weight=weight, table=table, key_col=key_col,
         min_sec=TOPS_MIN_SEC, exist=exist, window=window, extra=extra, order=order)
@@ -3152,7 +3162,7 @@ def list_stations(
                             SELECT s.id, s.station_uuid, s.name, s.url, s.url_resolved,
                                    s.homepage, s.favicon, s.country, s.countrycode, s.state,
                                    s.language, s.languagecodes, s.tags, s.codec, s.bitrate,
-                                   s.hls, s.votes, s.delay_ms, s.clickcount, s.clicktrend,
+                                   s.hls, s.votes, s.delay_ms, s.heat AS clickcount, s.clicktrend,
                                    s.stream_type, s.lastcheckok, s.lastchecktime,
                                    s.audio_speech_rate, s.audio_type,
                                    s.loudness_db, s.loudness_measured_at, s.gain_db,
@@ -3160,7 +3170,7 @@ def list_stations(
                                    {score_expr}
                             FROM stations s
                             {audio_where}
-                            ORDER BY preference_score DESC, s.clickcount DESC
+                            ORDER BY preference_score DESC, s.heat DESC
                             LIMIT %s OFFSET %s
                         """
                         cur.execute(query_sql, params + score_params + [limit, offset])
@@ -3181,7 +3191,7 @@ def list_stations(
             # 无偏好 / 未登录 → 降级到默认点击量排序
             sort = "clickcount"
 
-        order_clause = "clickcount DESC"
+        order_clause = "heat DESC"
         if sort != "clickcount":
             order_clause = f"{sort} {'DESC' if order == 'desc' else 'ASC'}"
 
@@ -3194,7 +3204,7 @@ def list_stations(
                 SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
                        country, countrycode, state, language, languagecodes,
                        tags, codec, bitrate, hls, votes, delay_ms,
-                       clickcount, clicktrend, stream_type,
+                       heat AS clickcount, clicktrend, stream_type,
                        lastcheckok, lastchecktime,
                        audio_speech_rate, audio_type,
                        loudness_db, loudness_measured_at, gain_db,
@@ -3407,7 +3417,7 @@ def similar_stations(
             SELECT s.id, s.station_uuid, s.name, s.url, s.url_resolved,
                    s.homepage, s.favicon, s.country, s.countrycode, s.state,
                    s.language, s.languagecodes, s.tags, s.codec, s.bitrate,
-                   s.hls, s.votes, s.delay_ms, s.clickcount, s.clicktrend,
+                   s.hls, s.votes, s.delay_ms, s.heat AS clickcount, s.clicktrend,
                    s.stream_type, s.lastcheckok, s.lastchecktime,
                    s.loudness_db, s.loudness_measured_at, s.gain_db,
                    s.geo_lat, s.geo_long, s.created_at, s.updated_at,
@@ -3415,7 +3425,7 @@ def similar_stations(
             FROM stations s
             WHERE s.is_active = true AND {exclude_clause}
               AND ({match_cond})
-            ORDER BY sim_score DESC, s.clickcount DESC
+            ORDER BY sim_score DESC, s.heat DESC
             LIMIT %s
         """
         # 排除当前电台用真实 station_uuid（me 可能通过数字 id 匹配到），避免 uuid 类型转换错误
@@ -3630,14 +3640,14 @@ def list_nearby_stations(
                 """SELECT id, station_uuid, name, url, url_resolved, homepage, favicon,
                           country, countrycode, state, language, languagecodes,
                           tags, codec, bitrate, hls, votes, delay_ms,
-                          clickcount, clicktrend, stream_type,
+                          heat AS clickcount, clicktrend, stream_type,
                           lastcheckok, lastchecktime,
                           audio_speech_rate, audio_type,
                           loudness_db, loudness_measured_at, gain_db,
                           geo_lat, geo_long,
                           created_at, updated_at
                    FROM stations """ + where_clause
-                + " ORDER BY clickcount DESC NULLS LAST"
+                + " ORDER BY heat DESC NULLS LAST"
                 + " LIMIT %s",
                 params + [limit],
             )
@@ -3979,16 +3989,16 @@ def explore_stations(
             # 排序：quality=点击量高+延迟低（点击量为第一顺序，延迟低为第二顺序）
             if sort == "quality":
                 order_clause = """
-                    ORDER BY clickcount DESC NULLS LAST,
+                    ORDER BY heat DESC NULLS LAST,
                              CASE WHEN delay_ms > 0 THEN delay_ms ELSE 1e9 END ASC
                 """
             else:
-                order_clause = "ORDER BY clickcount DESC NULLS LAST"
+                order_clause = "ORDER BY heat DESC NULLS LAST"
 
             cur.execute(f"""
                 SELECT id, station_uuid, name, url, url_resolved, favicon,
                        country, countrycode, state, language, languagecodes,
-                       tags, codec, bitrate, delay_ms, clickcount,
+                       tags, codec, bitrate, delay_ms, heat AS clickcount,
                        lastcheckok, lastchecktime,
                        audio_speech_rate, audio_type
                 FROM stations {where}
@@ -4018,7 +4028,14 @@ def top_stations(
     limit: int = Query(50, ge=1, le=100),
     safe: Optional[str] = Query(None, description="安全源模式：1=过滤商业聚合源"),
 ):
-    """全球热播 TOP：按近 7 天播放时长排序（原 generate_stations_top.py 逻辑，改为动态查询）"""
+    """全球热播 TOP：按近 7 天播放时长排序（原 generate_stations_top.py 逻辑，改为动态查询）。
+
+    热度展示口径（2026-12-05 用户指定）：卡片上的热度统一取生成列 s.heat
+    （= clickcount 外部基线 + local_clicks 本站会话），与其他栏目一致 ——
+    同一个电台在哪儿都显示同一个数字，不因栏目而变。
+    排序仍按 total_duration（近 7 天播放总时长，衡量收听深度），
+    「排序看时长、展示看总热度」是两件事，故不共用一个指标。
+    """
     conn = get_conn()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -4030,7 +4047,7 @@ def top_stations(
                        s.tags, s.codec, s.bitrate,
                        s.delay_ms, s.lastcheckok, s.lastchecktime,
                        s.audio_speech_rate, s.audio_type,
-                       s.clickcount,
+                       s.heat AS clickcount,
                        COALESCE(SUM(d.duration), 0) AS total_duration,
                        COUNT(*) AS play_count
                 FROM (
@@ -4056,7 +4073,7 @@ def top_stations(
                          s.tags, s.codec, s.bitrate,
                          s.delay_ms, s.lastcheckok, s.lastchecktime,
                          s.audio_speech_rate, s.audio_type,
-                         s.clickcount
+                         s.heat
                 ORDER BY total_duration DESC
                 LIMIT %s
             """
@@ -4091,8 +4108,8 @@ def builtin_stations():
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
                 "SELECT * FROM stations "
-                "WHERE is_active = true AND lastcheckok = true AND clickcount > 0 "
-                "ORDER BY clickcount DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
+                "WHERE is_active = true AND lastcheckok = true AND heat > 0 "
+                "ORDER BY heat DESC, CASE WHEN delay_ms > 0 THEN delay_ms ELSE 999999 END ASC "
                 "LIMIT 200"
             )
             rows = cur.fetchall()
@@ -4248,20 +4265,20 @@ def _fetch_candidates(limit: int = 30, lang: str = None) -> list[dict]:
             if lang:
                 cur.execute(
                     """SELECT id, station_uuid, name, country, countrycode, language,
-                              tags, codec, bitrate, clickcount, delay_ms
+                              tags, codec, bitrate, heat AS clickcount, delay_ms
                        FROM stations
                        WHERE language ILIKE %s AND delay_ms > 0
-                       ORDER BY clickcount DESC, delay_ms ASC
+                       ORDER BY heat DESC, delay_ms ASC
                        LIMIT %s""",
                     (f"%{lang.lower()}%", limit),
                 )
             else:
                 cur.execute(
                     """SELECT id, station_uuid, name, country, countrycode, language,
-                              tags, codec, bitrate, clickcount, delay_ms
+                              tags, codec, bitrate, heat AS clickcount, delay_ms
                        FROM stations
                        WHERE delay_ms > 0
-                       ORDER BY clickcount DESC, delay_ms ASC
+                       ORDER BY heat DESC, delay_ms ASC
                        LIMIT %s""",
                     (limit,),
                 )
@@ -4278,11 +4295,11 @@ def _fallback_ilike_search(q: str, limit: int) -> dict:
             k = f"%{q}%"
             cur.execute(
                 """SELECT id, station_uuid, name, country, countrycode, language, tags, codec,
-                          bitrate, clickcount, delay_ms, url, url_resolved, favicon
+                          bitrate, heat AS clickcount, delay_ms, url, url_resolved, favicon
                    FROM stations
                    WHERE (name ILIKE %s OR COALESCE(NULLIF(tags_enriched,''), tags) ILIKE %s OR language ILIKE %s)
                      AND delay_ms > 0
-                   ORDER BY clickcount DESC LIMIT %s""",
+                   ORDER BY heat DESC LIMIT %s""",
                 (k, k, k, limit),
             )
             rows = cur.fetchall()
@@ -4313,7 +4330,7 @@ def _attach_station_fields(items: list[dict]) -> list[dict]:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
                 """SELECT id, station_uuid, name, country, countrycode, language, tags,
-                          codec, bitrate, clickcount, delay_ms, url, url_resolved,
+                          codec, bitrate, heat AS clickcount, delay_ms, url, url_resolved,
                           favicon, homepage
                    FROM stations WHERE id = ANY(%s)""",
                 (ids,),
@@ -4505,15 +4522,80 @@ def get_discovery_data():
     return data
 
 
+_PLAYLISTS_CC_CACHE = {"key": None, "ts": 0.0, "data": None}
+# 场景歌单热度门槛（2026-12-05）：该栏目点击量普遍偏低（前 12 张里 >=50 的仅 0~3 张，
+# 中位数 6），全量下发会让首屏满屏「2/4/9」这类个位数。故只注入 >= 该值的 clickcount，
+# 其余保持无该字段——前端 _buildRecommendCard 的 `clickcount > 0` 判断自然跳过。
+# 与 www/playlists_data.js（APK 内嵌兜底数据）使用同一门槛，保证「秒开」与
+# 「API 刷新后」表现一致，不会闪变。
+_PLAYLISTS_HEAT_MIN = 50
+_PLAYLISTS_CC_TTL = 1800  # 30 分钟：端点无认证、无鉴权，避免每次请求都查库
+
+
 @app.get("/api/v1/playlists")
 def get_playlists_data():
-    """返回场景歌单数据（由 cron 预先生成）"""
-    import json, os
+    """返回场景歌单数据（由 cron 预先生成），并注入热度 clickcount。
+
+    背景（2026-12-05）：静态 playlists.json 由 cron 生成，字段里没有 clickcount，
+    导致首页「场景歌单」栏方卡全都没有热度（库内有值，只是没下发）。
+    前端 station-data.js 启动 3s 后会调用本端点覆盖 window.PLAYLISTS_DATA，
+    因此**只改静态文件无效**，必须在此注入。
+    """
+    import json, os, time
     data_path = '/var/www/breezeradio/static/playlists.json'
     if not os.path.exists(data_path):
         return {"error": "playlists data not ready", "playlists": []}
+    try:
+        st = os.stat(data_path)
+        cache_key = (st.st_mtime, st.st_size)
+    except Exception:
+        cache_key = None
+    now = time.time()
+    if (cache_key is not None and _PLAYLISTS_CC_CACHE["key"] == cache_key
+            and now - _PLAYLISTS_CC_CACHE["ts"] < _PLAYLISTS_CC_TTL):
+        return _PLAYLISTS_CC_CACHE["data"]
+
     with open(data_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
+
+    # 批量取 clickcount（一次查询），只注入达标的台
+    try:
+        ids = []
+        for pl in data.get("playlists") or []:
+            for s in pl.get("stations") or []:
+                try:
+                    sid = int(s.get("id"))
+                except (TypeError, ValueError):
+                    continue
+                ids.append(sid)
+        if ids:
+            conn = get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, heat AS clickcount FROM stations WHERE id = ANY(%s)", (ids,)
+                    )
+                    rows = cur.fetchall()
+            finally:
+                conn.close()
+            cc = {int(r[0]): int(r[1] or 0) for r in rows}
+            for pl in data.get("playlists") or []:
+                for s in pl.get("stations") or []:
+                    try:
+                        sid = int(s.get("id"))
+                    except (TypeError, ValueError):
+                        continue
+                    v = cc.get(sid, 0)
+                    if v >= _PLAYLISTS_HEAT_MIN:
+                        s["clickcount"] = v
+                    else:
+                        s.pop("clickcount", None)
+            data["clickcount_min"] = _PLAYLISTS_HEAT_MIN
+    except Exception as e:
+        # 热度注入失败不影响歌单主体可用性（降级为无热度，与旧行为一致）
+        logger.warning(f"[playlists] 注入 clickcount 失败，降级返回无热度数据: {e}")
+
+    _PLAYLISTS_CC_CACHE.update({"key": cache_key, "ts": now, "data": data})
     return data
 
 
@@ -5383,6 +5465,86 @@ _PROXY_GLOBAL_LIMIT = 100
 _PROXY_GLOBAL_WAIT = 2.0
 _proxy_global_sem = asyncio.Semaphore(_PROXY_GLOBAL_LIMIT)
 
+
+# ============================================================
+# 【代理签名】/proxy/audio 的 URL 绑定签名（防盗链）
+# ------------------------------------------------------------
+# 问题：/proxy/audio?url=<任意源站> 是公开可用的「免费加速器」。第三方网页、
+# 爬虫或他人 App 只要拿到这个前半段，就能白嫖本站带宽与出口 IP。
+#
+# 算法：sig = HMAC-SHA256(secret, url) 取前 32 位十六进制，与 url 严格绑定。
+# 不绑 IP——移动端 Wi-Fi/蜂窝切换会让 IP 漂移，绑 IP 必然误杀正常用户。
+#
+# 密钥：优先 BR_PROXY_SIG_SECRET；未配置时由 BR_DB_PASSWORD 派生，保证零配置
+# 可用、且进程重启后签名不失效（否则已发出的签名会全部作废）。
+#
+# 【兼容策略】必须保住已安装的旧 APK——它们只会拼 url、永远不带 sig：
+#   1) sig 校验通过        → 放行（签名本身即凭证，不限来源）
+#   2) 无 sig / sig 不符   → 再看 Origin/Referer 是否本站白名单 → 放行
+#   3) 两者都不满足        → 仅 BR_PROXY_STRICT=1 时 403；否则放行并计数
+# 先让沙箱开严格模式跑通，生产先观察日志再收紧，避免上线即误杀。
+# ============================================================
+_PROXY_STRICT = os.getenv("BR_PROXY_STRICT", "0") == "1"
+# 本站自有域名 + Capacitor WebView 的虚拟源（Android https://localhost，
+# iOS capacitor://localhost，两者 hostname 都解析成 localhost）
+_PROXY_ALLOWED_ORIGIN_HOSTS = {
+    "breezeradio.com.cn",
+    "www.breezeradio.com.cn",
+    "dev.breezeradio.com.cn",
+    "localhost",
+    "127.0.0.1",
+    "::1",
+}
+_proxy_reject_count = 0
+
+
+def _proxy_sig_secret() -> bytes:
+    raw = (os.getenv("BR_PROXY_SIG_SECRET", "") or "").strip()
+    if not raw:
+        raw = "br-proxy-sig-v1|" + (os.getenv("BR_DB_PASSWORD", "") or "")
+    return raw.encode("utf-8")
+
+
+def _proxy_sig(url: str) -> str:
+    return hmac.new(_proxy_sig_secret(), url.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def _proxy_origin_ok(request) -> bool:
+    """Origin / Referer 是否本站。两个头都缺（curl、部分隐私浏览器、原生直连）视为不通过。"""
+    if request is None:
+        return False
+    for hname in ("origin", "referer"):
+        try:
+            v = request.headers.get(hname) or ""
+        except Exception:
+            continue
+        if not v:
+            continue
+        try:
+            h = (urlparse(v).hostname or "").lower()
+        except Exception:
+            continue
+        if h in _PROXY_ALLOWED_ORIGIN_HOSTS:
+            return True
+    return False
+
+
+@app.get("/api/v2/proxy/sig")
+def proxy_sign(urls: str = Query("", description="要签名的音频 URL，多个用 | 分隔，最多 60 个")):
+    """批量签发 /proxy/audio 的 sig。只对 http(s) 开头的项签名，其余忽略。"""
+    out = {}
+    for u in (urls or "").split("|"):
+        u = u.strip()
+        if u[:4].lower() not in ("http",):
+            continue
+        if len(u) > 2000:
+            continue
+        out[u] = _proxy_sig(u)
+        if len(out) >= 60:
+            break
+    return {"data": out}
+
+
 # 图标子限额：图标风暴（客户端一次拉 200 个台标）不能把 100 个 /proxy 槽位全吃掉，
 # 否则用户点「播放」会被图标挤到 503。图标最多占 40 个，剩下的留给音频流与 API 代理。
 _ICON_CONCURRENCY = 40
@@ -5618,7 +5780,7 @@ async def _warm_proxy_connections():
                 cur.execute(
                     "SELECT url, url_resolved FROM stations "
                     "WHERE is_active=true AND lastcheckok=true AND url IS NOT NULL "
-                    "ORDER BY clickcount DESC LIMIT 60"
+                    "ORDER BY heat DESC LIMIT 60"
                 )
                 rows = cur.fetchall()
         finally:
@@ -5857,7 +6019,9 @@ async def telemetry_active(request: Request):
 
 @app.get("/proxy/audio")
 @app.get("/proxy/audio.m3u8")
-async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"), request: Request = None):
+async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"),
+                      sig: str = Query("", description="URL 绑定签名（可选；缺省时走来源白名单）"),
+                      request: Request = None):
     """
     音频代理端点。
     获取目标音频流，设置正确的 CORS 头，流式转发给前端。
@@ -5873,6 +6037,18 @@ async def proxy_audio(url: str = Query(..., description="要代理的音频 URL"
             raise ValueError("Only http/https schemes allowed")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"无效的 URL: {e}")
+
+    # 1b. 【防盗链】签名优先，其次来源白名单；两者都不满足时按模式处理。
+    #     旧 APK 永远不带 sig，靠 Referer/Origin 放行，所以这里不能无条件拒绝。
+    global _proxy_reject_count
+    if not (sig and hmac.compare_digest(_proxy_sig(decoded_url), sig)):
+        if not _proxy_origin_ok(request):
+            _proxy_reject_count += 1
+            if _PROXY_STRICT:
+                logger.warning(f"[ProxyAuth] 拒绝无签名外站请求 #{_proxy_reject_count}: {decoded_url[:80]}")
+                raise HTTPException(status_code=403, detail="invalid signature")
+            if _proxy_reject_count == 1 or _proxy_reject_count % 200 == 0:
+                logger.warning(f"[ProxyAuth] 无签名且非本站来源 #{_proxy_reject_count}（当前为观察模式，已放行）: {decoded_url[:80]}")
 
     # 2. 上游请求头
     # 使用 minimal User-Agent 避免某些流服务器（如 streamtheworld.com）

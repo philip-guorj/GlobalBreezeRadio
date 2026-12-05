@@ -18,7 +18,13 @@ import shutil
 # 永不回传的文件：
 # 线上 app-version.json 由部署流程生成（含 zipUrl/apkUrl/zipMd5），本地文件往往停留在旧版本号，
 # 一旦上传就会把线上正确清单覆盖成旧版本（曾造成线上清单从 748 回退到 747 的事故）。
-NEVER_SYNC = {"app-version.json"}
+#
+# 2026-12-06 追加两个沙箱专用桥文件：它们**只属于沙箱**（内部硬编码 dev 域名 + sandbox token）。
+# 历史上因沙箱构建「还原仓库 www/」失效，注入后的副本残留在仓库里，被逐次同步到生产根目录，
+# 导致生产可直接下载 sandbox-bridge.js 并读出 token。仓库已删除这两个文件，
+# 这里再设一道闸：即使将来又有残留，也不会被回传到生产。
+# 沙箱侧不受影响——沙箱部署脚本是 sftp.get 从沙箱服务器「取回」原文件后原样使用。
+NEVER_SYNC = {"app-version.json", "sandbox-bridge.js", "sandbox-media-fix.js"}
 
 # 不随前端分发的 on-device AI 大资源目录（由 APK / 独立大资源渠道提供）
 SKIP_DIRS = {"vendor_v2", "learn"}

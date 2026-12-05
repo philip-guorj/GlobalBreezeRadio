@@ -361,12 +361,29 @@ function _renderRecommendPage(container) {
         var sid = station.id || station.station_uuid || station.station_id || '';
         var qtag = (window.qualityTagHtml ? window.qualityTagHtml(station) : '');
         var _delayTitle = (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--');
+        // 【热度】与列表页（.station-heat）同口径的数字格式化（formatClicks：675 / 1.8k / 3.4万）。
+        // 2026-12-05 修复：首页推荐网格此前完全不渲染 clickcount（数据只存在 data-station 里），
+        // 用户「看不到热度」。此处补齐。
+        // 网格卡实测仅 74~90px 宽、内容区约 69px，而「🔥🔥2.8k」宽达 61px，
+        // 与已有的延迟圆点(8px)+音质签(约20px) 无法共存——实测会把圆点和 HQ 挤出可视区。
+        // 故网格卡只出红色数字（信息本体），火焰档位保留在列表页 .station-heat。
+        var _heatHtml = '';
+        var _cc = parseInt(station.clickcount, 10) || 0;
+        if (_cc > 0) {
+            var _num = (typeof formatClicks === 'function') ? formatClicks(_cc) : String(_cc);
+            if (_num) {
+                var _heatTitle = (window.t ? window.t('clicks') : '累计收听') + ': ' + _cc;
+                _heatHtml = '<span class="recommend-card-heat" title="' + _escapeHtml(_heatTitle) + '">'
+                    + _escapeHtml(_num) + '</span>';
+            }
+        }
         return '<button type="button" class="' + cls + '" data-url="' + url + '" data-station-id="' + sid
             + '" data-station="' + _stationDataAttr(station) + '" data-favicon="' + (station.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (station.countrycode || '') + '">'
             + window._faviconImgTag(station.favicon, 'recommend-card-icon', '', '', station)
             + '<span class="recommend-card-label">'
             + '<span class="recommend-card-name" title="' + name + '">' + name + '</span>'
             + '<span class="recommend-card-meta">'
+            + _heatHtml
             + '<span class="recommend-card-dot ' + delayCls + '" title="' + _delayTitle + '">' + (isFav ? '★' : '●') + '</span>'
             + (qtag || '')
             + '</span>'
@@ -632,7 +649,10 @@ function _renderRecommendPage(container) {
         var grid = document.getElementById('recommendGrid');
         if (!grid) return;
         var CACHE_KEY = 'br_recommend_cache';
-        var CACHE_VER = 6; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存（6：中文台地区闸门；5：配比改为常听6+AI6，废弃旧的8+4缓存）
+        var CACHE_VER = 7; // 缓存版本，代码逻辑变更时 +1 以废弃旧缓存
+        // 7：2026-12-06 服务端常听查询补上 heat（此前只生产 7.20.0 部署，缺 clickcount），
+        //    当天旧缓存里的常听 6 条没有热度且会固定一整天，必须废弃。
+        // 6：中文台地区闸门；5：配比改为常听6+AI6（废弃旧的8+4缓存）。
         var apiBase = (typeof window.getApiUrl === 'function' ? window.getApiUrl('') : 'https://breezeradio.com.cn/api/v1').replace('/v1', '/v2');
         var MAX_TOTAL = 12;
         var MAX_HISTORY = 6;   // 常听电台最多 6 个
@@ -642,7 +662,17 @@ function _renderRecommendPage(container) {
         // 每日缓存：同一天内且版本匹配则直接展示，不再重新请求
         try {
             var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-            if (cached && cached.date === today && cached.ver === CACHE_VER && Array.isArray(cached.stations) && cached.stations.length > 0) {
+            var _usable = cached && cached.date === today && cached.ver === CACHE_VER
+                && Array.isArray(cached.stations) && cached.stations.length > 0;
+            // 防御：服务端补齐字段后，当天旧缓存仍缺该字段，会把「无热度」固定一整天
+            // （2026-12-06 实例：常听 6 条缺 clickcount，用户看到半栏无热度）。
+            // 任一条缺 clickcount 数值即视为陈旧缓存，宁可重拉一次。
+            if (_usable) {
+                for (var _ci = 0; _ci < cached.stations.length; _ci++) {
+                    if (typeof cached.stations[_ci].clickcount !== 'number') { _usable = false; break; }
+                }
+            }
+            if (_usable) {
                 _renderStations(cached.stations);
                 loadingDone = true;
                 return;
