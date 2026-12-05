@@ -18,7 +18,7 @@ app = FastAPI()
 
 PORT = 8081
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-API_KEY = "REVOKED_GOOGLE"
+API_KEY = os.environ.get("BR_GEMINI_API_KEY", "")
 
 # 自动检测系统代理
 SYSTEM_PROXY = os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY") or None

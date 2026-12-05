@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 PROXY = "http://127.0.0.1:1080"
 # 最新有效 GitHub PAT（Classic，含 repo 权限）
-GITHUB_TOKEN = "REVOKED_GHP"
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 
 
 def run(cmd, capture=False):

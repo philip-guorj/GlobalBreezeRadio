@@ -7,7 +7,7 @@ BR 数据库配置 — 统一从环境变量读取 DB 连接参数
   BR_DB_PORT     默认 5432
   BR_DB_NAME     默认 radiobreeze
   BR_DB_USER     默认 br_admin
-  BR_DB_PASSWORD 默认 Br@dio2026!
+  BR_DB_PASSWORD 从环境变量读取
 """
 import os
 
@@ -26,7 +26,7 @@ def get_db_config():
         "port": int(os.getenv("BR_DB_PORT", "5432")),
         "dbname": os.getenv("BR_DB_NAME", "radiobreeze"),
         "user": os.getenv("BR_DB_USER", "br_admin"),
-        "password": os.getenv("BR_DB_PASSWORD", "Br@dio2026!"),
+        "password": os.getenv("BR_DB_PASSWORD", ""),
     }
 
 

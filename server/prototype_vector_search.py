@@ -38,7 +38,7 @@ def get_db():
         port=int(os.getenv("BR_DB_PORT", "5432")),
         dbname=os.getenv("BR_DB_NAME", "radiobreeze"),
         user=os.getenv("BR_DB_USER", "br_admin"),
-        password=os.getenv("BR_DB_PASSWORD", "Br@dio2026!"),
+        password=os.getenv("BR_DB_PASSWORD", ""),
     )
 
 # 初始化向量模型 (1024维，多语言)

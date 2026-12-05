@@ -6,7 +6,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 client = get_ssh_client()
-pw = "Br@dio2026!"
+pw = os.environ.get("BR_DB_PASSWORD", "")
 out, err = run(client, f"PGPASSWORD={pw} psql -U br_admin -d radiobreeze -h localhost -t -A -F '\t' -c \"SELECT name, country, state, language FROM stations WHERE countrycode='CN' ORDER BY state NULLS LAST, name;\" 2>&1")
 
 rows = []

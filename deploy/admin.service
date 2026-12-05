@@ -13,7 +13,7 @@ Environment=BR_DB_HOST=127.0.0.1
 Environment=BR_DB_PORT=5432
 Environment=BR_DB_NAME=radiobreeze
 Environment=BR_DB_USER=br_admin
-Environment=BR_DB_PASSWORD=Br@dio2026!
+EnvironmentFile=/etc/systemd/system/br-admin.env
 Environment=BR_ADMIN_USER=admin
 Environment=BR_ADMIN_PASSWORD=br@dmin2026
 

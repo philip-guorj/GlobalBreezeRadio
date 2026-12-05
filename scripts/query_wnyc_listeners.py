@@ -40,7 +40,7 @@ def main():
     
     # 1. 查找 WNYC-FM 电台信息
     print('[INFO] 查找 WNYC-FM 93.9 New York 电台信息...')
-    cmd = r"""bash -c "PGPASSWORD='Br@dio2026!' psql -h localhost -U br_admin -d radiobreeze -c \"SELECT id, station_uuid, name FROM stations WHERE name ILIKE '%wnyc%' LIMIT 5;\"" """
+    cmd = r"""bash -c "PGPASSWORD="$BR_DB_PASSWORD" psql -h localhost -U br_admin -d radiobreeze -c \"SELECT id, station_uuid, name FROM stations WHERE name ILIKE '%wnyc%' LIMIT 5;\"" """
     output, error = run_cmd(ssh, cmd)
     print(output)
     
@@ -61,7 +61,7 @@ def main():
         
         # 2. 查询最近 50 条收听记录
         print('\n[INFO] 查询最近 50 条收听记录...')
-        cmd = rf"""bash -c "PGPASSWORD='Br@dio2026!' psql -h localhost -U br_admin -d radiobreeze -c \"SELECT uh.id, uh.user_id, uh.nickname, uh.played_at, uh.duration, uh.source, uh.device_id FROM user_history uh WHERE uh.station_id = {station_id} ORDER BY uh.played_at DESC LIMIT 50;\"" """
+        cmd = rf"""bash -c "PGPASSWORD="$BR_DB_PASSWORD" psql -h localhost -U br_admin -d radiobreeze -c \"SELECT uh.id, uh.user_id, uh.nickname, uh.played_at, uh.duration, uh.source, uh.device_id FROM user_history uh WHERE uh.station_id = {station_id} ORDER BY uh.played_at DESC LIMIT 50;\"" """
         output, error = run_cmd(ssh, cmd)
         print(output)
         if error:
@@ -69,7 +69,7 @@ def main():
         
         # 3. 统计用户分布
         print('\n[INFO] 统计用户分布...')
-        cmd = rf"""bash -c "PGPASSWORD='Br@dio2026!' psql -h localhost -U br_admin -d radiobreeze -c \"SELECT uh.user_id, uh.nickname, COUNT(*) as listen_count, MIN(uh.played_at) as first_listen, MAX(uh.played_at) as last_listen FROM user_history uh WHERE uh.station_id = {station_id} GROUP BY uh.user_id, uh.nickname ORDER BY listen_count DESC;\"" """
+        cmd = rf"""bash -c "PGPASSWORD="$BR_DB_PASSWORD" psql -h localhost -U br_admin -d radiobreeze -c \"SELECT uh.user_id, uh.nickname, COUNT(*) as listen_count, MIN(uh.played_at) as first_listen, MAX(uh.played_at) as last_listen FROM user_history uh WHERE uh.station_id = {station_id} GROUP BY uh.user_id, uh.nickname ORDER BY listen_count DESC;\"" """
         output, error = run_cmd(ssh, cmd)
         print(output)
         if error:
@@ -77,7 +77,7 @@ def main():
         
         # 4. 总收听次数和时长
         print('\n[INFO] 总收听统计...')
-        cmd = rf"""bash -c "PGPASSWORD='Br@dio2026!' psql -h localhost -U br_admin -d radiobreeze -c \"SELECT COUNT(*) as total_listens, COALESCE(SUM(duration), 0) as total_duration_seconds, COUNT(DISTINCT user_id) as unique_users FROM user_history WHERE station_id = {station_id};\"" """
+        cmd = rf"""bash -c "PGPASSWORD="$BR_DB_PASSWORD" psql -h localhost -U br_admin -d radiobreeze -c \"SELECT COUNT(*) as total_listens, COALESCE(SUM(duration), 0) as total_duration_seconds, COUNT(DISTINCT user_id) as unique_users FROM user_history WHERE station_id = {station_id};\"" """
         output, error = run_cmd(ssh, cmd)
         print(output)
         if error:
@@ -87,7 +87,7 @@ def main():
         print('\n[WARN] 未找到 WNYC-FM 电台')
         # 尝试列出所有包含 NY 的电台
         print('\n[INFO] 列出所有包含 NY 的电台...')
-        cmd = r"""bash -c "PGPASSWORD='Br@dio2026!' psql -h localhost -U br_admin -d radiobreeze -c \"SELECT id, station_uuid, name FROM stations WHERE name ILIKE '%ny%' AND countrycode = 'US' LIMIT 20;\"" """
+        cmd = r"""bash -c "PGPASSWORD="$BR_DB_PASSWORD" psql -h localhost -U br_admin -d radiobreeze -c \"SELECT id, station_uuid, name FROM stations WHERE name ILIKE '%ny%' AND countrycode = 'US' LIMIT 20;\"" """
         output, error = run_cmd(ssh, cmd)
         print(output)
     

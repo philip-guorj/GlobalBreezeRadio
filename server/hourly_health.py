@@ -217,7 +217,7 @@ def check_ssl_expiry():
 
 def check_pg_connections():
     """检测 PostgreSQL 活跃连接数，返回 (count, detail)"""
-    pg_pass = os.getenv("BR_DB_PASSWORD", "Br@dio2026!")
+    pg_pass = os.getenv("BR_DB_PASSWORD", "")
     ok, out = run_cmd(
         ["bash", "-c",
          f"PGPASSWORD={pg_pass} psql -h 127.0.0.1 -U br_admin -d radiobreeze "
@@ -789,7 +789,7 @@ def query_play_duration(since_ts=0):
         "port": os.getenv("BR_DB_PORT", "5432"),
         "dbname": os.getenv("BR_DB_NAME", "radiobreeze"),
         "user": os.getenv("BR_DB_USER", "br_admin"),
-        "password": os.getenv("BR_DB_PASSWORD", "Br@dio2026!"),
+        "password": os.getenv("BR_DB_PASSWORD", ""),
     }
 
     now_bj = datetime.now(BJ)

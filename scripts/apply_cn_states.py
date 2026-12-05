@@ -17,7 +17,7 @@ for r in range(2, ws.max_row + 1):
         groups[state].append(name.replace("'", "''"))
 
 client = get_ssh_client()
-pw = "Br@dio2026!"
+pw = os.environ.get("BR_DB_PASSWORD", "")
 total = 0
 
 for state, names in groups.items():
