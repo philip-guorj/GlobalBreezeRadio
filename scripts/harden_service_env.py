@@ -21,6 +21,9 @@
 
     - 改 unit 前自动备份为 <unit>.bak_<时间戳>。
     - 迁移时写入的 .env 权限 600，属主为服务运行用户（unit 的 User=）。
+      注意：.env 中的注释行与空行在合并时**不被保留**（本项目 .env 为纯 k=v，无注释）。
+    - 同名 key 冲突时按 unit 行序判定哪侧生效（EnvironmentFile= 在最后一个
+      Environment= 之后则 .env 生效），保留生效侧的值，保证迁移前后行为不变。
     - unit 权限归一为 644 root（systemd 惯例；旧版为 600）。
     - 改完 daemon-reload + restart 生效；--dry-run 只打印计划不落盘。
     - 不触碰任何业务逻辑；仅调整凭据来源与引用方式。
@@ -97,7 +100,28 @@ def service_block(ls):
     return (start, end)
 
 # 形态 2：已引用 EnvironmentFile 且无内联明文 → 幂等跳过
+#          但若同一条 EnvironmentFile= 重复出现（例如旧版脚本插入时未去重），
+#          先去重再跳过，避免 systemd 重复读取同一文件。
 if has_envfile and not env_inline:
+    efs = [l.split("=", 1)[1].strip() for l in lines if l.startswith("EnvironmentFile=")]
+    if len(efs) != len(set(efs)):
+        seen = set()
+        dedup = []
+        for l in lines:
+            if l.startswith("EnvironmentFile="):
+                p = l.split("=", 1)[1].strip()
+                if p in seen:
+                    continue
+                seen.add(p)
+            dedup.append(l)
+        if not DRY:
+            shutil.copy(UNIT, UNIT + ".bak_" + TS)
+            with open(UNIT, "w") as f:
+                f.write("\n".join(dedup) + "\n")
+            os.chmod(UNIT, 0o644)
+            os.chown(UNIT, 0, 0)
+        print("DEDUP_ENVFILE:%s->%s" % (len(efs), len(set(efs))))
+        raise SystemExit(0)
     print("ALREADY_HARDENED")
     raise SystemExit(0)
 
@@ -132,37 +156,87 @@ else:
     if existing and not os.path.exists(ENVF):
         sys.stderr.write("WARN_MULTI_ENVFILE:%s\n" % existing[0].split("=", 1)[1].strip())
         raise SystemExit(6)
+
+    # 判定「同名 key 冲突时谁生效」：systemd 按出现顺序处理，后出现的覆盖先出现的。
+    #   EnvironmentFile= 在最后一个 Environment= 之后 → .env 生效 → 冲突保留 .env 值
+    #   否则 → 内联生效 → 冲突保留内联值
+    # 2026-12-06 br-api 实锤：Environment=8 行在前、EnvironmentFile= 在后，
+    # 进程里 BR_AI_DEEPSEEK_MODEL 取的是 .env 的 deepseek-flash 而非内联 deepseek-chat。
+    last_inline_idx = max(i for i, l in enumerate(lines) if l.startswith("Environment="))
+    envfile_idx = min(i for i, l in enumerate(lines) if l.startswith("EnvironmentFile=")) if existing else None
+    envfile_wins = envfile_idx is not None and envfile_idx > last_inline_idx
+
+    # 已有 EnvironmentFile= 指向**同一个** ENVF 时，只删内联行、不再插入，
+    # 否则会留下两条一样的 EnvironmentFile=（systemd 会重复读，行为不变但属脏配置）。
+    existing_paths = [l.split("=", 1)[1].strip() for l in existing]
+    already_links_target = ENVF in existing_paths
+    if existing_paths and not already_links_target:
+        sys.stderr.write("WARN_EXTRA_ENVFILE:%s\n" % ",".join(existing_paths))
+
     new = []
     ins = False
     for l in lines:
         if l.startswith("Environment="):
             if not ins:
-                new.append("EnvironmentFile=" + ENVF)
+                if not already_links_target:
+                    new.append("EnvironmentFile=" + ENVF)
                 ins = True
             continue
         new.append(l)
     mode = "MIGRATE"
     keys = len(pairs)
 
-if DRY:
-    print("DRY_RUN mode=%s env=%s lines_added=1" % (mode, ENVF))
-    raise SystemExit(0)
-
-shutil.copy(UNIT, UNIT + ".bak_" + TS)
-
+# 预演合并结果（MIGRATE 时），用于 --dry-run 报告冲突与新增键，不落盘。
+lines_out = None
+add_keys = []
+conflicts = []
 if mode == "MIGRATE":
-    # 合并：以既有 .env 为基础，内联值覆盖（保证迁移后生效值不变）
     merged = {}
+    order = []
     if os.path.exists(ENVF):
         with open(ENVF) as f:
             for ln in f.read().splitlines():
                 s = ln.strip()
                 if "=" in s and not s.startswith("#"):
-                    merged[s.split("=", 1)[0]] = s
+                    k = s.split("=", 1)[0]
+                    merged[k] = s
+                    order.append(k)
     for p in pairs:
-        merged[p.split("=", 1)[0]] = p
+        k = p.split("=", 1)[0]
+        v = p.split("=", 1)[1].strip()
+        if k in merged:
+            cur = merged[k].split("=", 1)[1].strip().strip("'\"")
+            if cur != v:
+                if envfile_wins:
+                    conflicts.append((k, "keep_env"))
+                    continue          # 保留 .env（它才是当前生效值）
+                else:
+                    conflicts.append((k, "keep_unit"))
+            merged[k] = p
+        else:
+            merged[k] = p
+            order.append(k)
+            add_keys.append(k)
+    lines_out = [merged[k] for k in order]
+
+if DRY:
+    print("DRY_RUN mode=%s env=%s lines_added=1" % (mode, ENVF))
+    if mode == "MIGRATE":
+        for k in add_keys:
+            sys.stderr.write("PLAN_ADD:%s\n" % k)
+        for k, act in conflicts:
+            sys.stderr.write("PLAN_CONFLICT:%s:%s\n" % (k, act))
+    raise SystemExit(0)
+
+shutil.copy(UNIT, UNIT + ".bak_" + TS)
+
+if mode == "MIGRATE":
+    for k in add_keys:
+        sys.stderr.write("ADDED:%s\n" % k)
+    for k, act in conflicts:
+        sys.stderr.write(("CONFLICT_KEEP_ENV:" if act == "keep_env" else "CONFLICT_KEEP_UNIT:") + k + "\n")
     with open(ENVF, "w") as f:
-        f.write("\n".join(merged.values()) + "\n")
+        f.write("\n".join(lines_out) + "\n")
     os.chmod(ENVF, 0o600)
     user = "ubuntu"
     for l in lines:
@@ -231,6 +305,21 @@ def main():
         c.close()
         sys.exit(6)
 
+    # 冲突/新增键明细（远端写 stderr）。顺序敏感：先判 dry-run 再判落盘结果。
+    for ln in (err or "").splitlines():
+        ln = ln.strip()
+        for tag, label in (("PLAN_ADD:", "将新增"), ("ADDED:", "已新增"),
+                           ("PLAN_CONFLICT:", "冲突"), ("CONFLICT_KEEP_ENV:", "冲突→保留.env"),
+                           ("CONFLICT_KEEP_UNIT:", "冲突→保留内联")):
+            if ln.startswith(tag):
+                rest = ln[len(tag):]
+                if tag == "PLAN_CONFLICT:":
+                    k, act = rest.rsplit(":", 1)
+                    print("  %s %s（%s）" % (label, k,
+                          "以 .env 为准，内联值被丢弃" if act == "keep_env" else "以内联为准，覆盖 .env"))
+                else:
+                    print("  %s %s" % (label, rest))
+
     if out.startswith("ENVFILE_MISSING"):
         print("❌ 该 unit 既无内联 Environment= 也无 EnvironmentFile=，且目标 .env 不存在：")
         print("   %s" % out.split(":", 1)[-1])
@@ -243,6 +332,18 @@ def main():
         sys.exit(3)
     if out.startswith("ALREADY_HARDENED"):
         print("→ 已使用 EnvironmentFile=，无需改动（幂等跳过）。")
+        c.close()
+        return
+    if out.startswith("DEDUP_ENVFILE:"):
+        print("→ 清理重复的 EnvironmentFile=：%s" % out.split(":", 1)[1])
+        if dry_run:
+            print("（--dry-run：未落盘、未重启）")
+            c.close()
+            return
+        out2, err2 = run(c, "sudo -n systemctl daemon-reload && sudo -n systemctl restart %s" % service, timeout=60)
+        print("reload/restart:", "ok" if not err2 else err2)
+        time.sleep(3)
+        print("is-active:", run(c, "systemctl is-active %s" % service, timeout=30)[0].strip())
         c.close()
         return
 
