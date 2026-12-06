@@ -219,6 +219,9 @@ AuthKey_*.p8
 singbox_config*.json
 # ============ 二进制/构建产物/临时日志（避免入库膨胀） ============
 *.whl
+# iOS 构建产物（可经 ios/App/build_ipa.sh 复现，与 *.whl / *.zip 同策略不入库）
+*.ipa
+releases/**/*.ipa
 _backup/
 *.err
 .tmp_backup_log.txt
