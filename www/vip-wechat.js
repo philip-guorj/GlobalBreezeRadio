@@ -89,7 +89,7 @@
             var h = document.createElement('div');
             h.id = 'br-vip-wechat-title';
             h.textContent = '👑 ' + _t('vipWechatTitle', '开通 VIP 会员');
-            h.style.cssText = 'font-size:18px;font-weight:700;color:#111;margin-bottom:6px;';
+            h.style.cssText = 'font-size:16px;font-weight:700;color:#111;margin-bottom:6px;';
 
             // 双套餐（年度 / 永久）：经营收款码无固定金额，用户扫码后自行输入对应金额。
             // 2026-11-24 起字幕并入 VIP、取消独立字幕付费档；这里显式过滤掉旧版后端

@@ -177,7 +177,7 @@
                     }
                 }
                 accountInfo.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
-                    + '<span style="font-size:32px;">👤</span>'
+                    + '<span style="font-size:24px;">👤</span>'
                     + '<button onclick="window.logout&&window.logout()" style="padding:4px 12px;font-size:12px;border-radius:8px;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);cursor:pointer;">' + _mt('mineAccountLogout', '退出登录') + '</button>'
                     + '</div>'
                     + _trialBanner
@@ -1441,7 +1441,7 @@
         })();
         var close = document.createElement('button');
         close.textContent = '✕';
-        close.style.cssText = 'position:sticky;top:0;float:right;border:none;background:none;font-size:20px;cursor:pointer;color:var(--gray-500);';
+        close.style.cssText = 'position:sticky;top:0;float:right;border:none;background:none;font-size:16px;cursor:pointer;color:var(--gray-500);';
         close.onclick = function() { overlay.style.display = 'none'; };
         var content = document.createElement('div');
         content.style.cssText = 'font-size:14px;line-height:1.7;color:var(--gray-700);';
@@ -1477,13 +1477,13 @@
             return '<p style="color:var(--gray-700);white-space:pre-line;">'
                  + '<b>' + question + '</b><br>' + answer + '</p>';
         }
-        var html = '<h2 style="margin-top:0;font-size:18px;color:var(--gray-700);">'
+        var html = '<h2 style="margin-top:0;font-size:16px;color:var(--gray-700);">'
             + (_t('helpGuideTitle') || '使用指南') + '</h2>'
             + '<p style="font-size:13px;color:var(--gray-600);margin-bottom:16px;">'
             + (_t('helpGuideSubtitle') || '全球电台聚合收听工具，完全免费无广告') + '</p>'
             + '<hr style="border:none;border-top:1px solid var(--gray-300);">';
         HELP_SECTIONS.forEach(function(s) {
-            html += '<h3 style="color:var(--gray-700);">' + (_t(s.sec) || '') + '</h3>';
+            html += '<h3 style="color:var(--gray-700);font-size:15px;margin:16px 0 6px;">' + (_t(s.sec) || '') + '</h3>';
             s.qs.forEach(function(i) { html += q(i); });
         });
         html += '<p style="font-size:11px;color:var(--gray-500);text-align:center;margin-top:20px;">'

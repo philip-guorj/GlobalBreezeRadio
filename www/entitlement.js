@@ -533,7 +533,7 @@
 
             var h = document.createElement('div');
             h.textContent = (opts.icon || '🔒') + ' ' + title;
-            h.style.cssText = 'font-size:var(--font-17);font-weight:600;color:#111;margin-bottom:10px;';
+            h.style.cssText = 'font-size:var(--font-base);font-weight:600;color:#111;margin-bottom:10px;';
 
             var p = document.createElement('div');
             p.textContent = msg;

@@ -1344,7 +1344,7 @@
             background: none;
             border: none;
             color: #999;
-            font-size: var(--font-18);
+            font-size: var(--font-base);
             cursor: pointer;
             padding: 4px 8px;
             border-radius: 6px;
@@ -1357,7 +1357,7 @@
         .help-title {
             text-align: center;
             color: #fff;
-            font-size: var(--font-18);
+            font-size: var(--font-base);
             font-weight: bold;
             margin: 0 0 16px 0;
         }

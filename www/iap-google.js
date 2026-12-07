@@ -336,7 +336,7 @@
             + 'box-shadow:0 12px 40px rgba(0,0,0,.35);';
         var h = document.createElement('div');
         h.textContent = _t2('vipTitle', '订阅VIP，无限畅听');
-        h.style.cssText = 'font-size:var(--font-18);font-weight:600;text-align:center;margin-bottom:12px;';
+        h.style.cssText = 'font-size:var(--font-base);font-weight:600;text-align:center;margin-bottom:12px;';
         box.appendChild(h);
         var bl = document.createElement('div');
         bl.style.cssText = 'padding:10px 14px;margin-bottom:14px;border-radius:12px;background:#f2f6ff;color:#1c1c1e;';

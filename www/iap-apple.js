@@ -543,7 +543,7 @@
 
         var h = document.createElement('div');
         h.textContent = _t2('vipTitle', '订阅VIP，无限畅听');
-        h.style.cssText = 'font-size:var(--font-18);font-weight:600;text-align:center;color:#111;margin-bottom:12px;';
+        h.style.cssText = 'font-size:var(--font-base);font-weight:600;text-align:center;color:#111;margin-bottom:12px;';
 
         box.appendChild(h);
 

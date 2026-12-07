@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1800 | 7.21.17 | 2026-12-07 | patch | 我的页各级子页与弹窗文字尺寸收紧：帮助指南标题/章节头、电台来源·本地库·商店面板标题、VIP 开通弹窗标题统一 16px，账号详情头像 32→24px |
 | 1799 | 7.21.16 | 2026-12-06 | patch | harden_service_env 冲突顺序感知（EnvironmentFile 在后则保留 .env 值）+ 重复 EnvironmentFile 去重自愈 |
 | 1798 | 7.21.15 | 2026-12-06 | patch | harden_service_env 补第三形态分支（无 Environment=/EnvironmentFile= 时插入引用）+ 双 EnvironmentFile 写盘前拦截 |
 | 1797 | 7.21.14 | 2026-12-06 | patch | 猜你喜欢常听6条无热度：废弃缺 clickcount 的当天缓存（CACHE_VER 6→7 + 缺字段防御） |
