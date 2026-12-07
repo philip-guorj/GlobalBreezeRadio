@@ -316,7 +316,8 @@
         var delayMs = parseInt(st.delay_ms, 10);
         if (!delayMs) delayMs = parseInt(card.getAttribute('data-delay-ms'), 10) || 0;
         var sr = parseFloat(st.audio_speech_rate);
-        var clicks = parseInt(st.clickcount, 10) || 0;
+        // 2026-12-07：与首页/列表页统一热度口径
+        var clicks = (typeof window.brHeat === 'function' ? window.brHeat(st) : (parseInt(st.clickcount, 10) || 0));
 
         // 头部：台标 / 台名 / 国家代码 · 语言 · 语速档位
         var name = st.name || st.station_name || '';

@@ -1227,8 +1227,10 @@ function renderStationItemHTML(station, opts) {
     const sCountry = (station.country || '').replace(/'/g, '&#39;');
     const sLanguage = (station.language || '').replace(/'/g, '&#39;');
     const flag = countryToFlag(station.countrycode || '');
-    const heat = heatLevel(station.clickcount);
-    const clicksFormatted = formatClicks(station.clickcount);
+    // 2026-12-07：统一热度口径（推荐缓存 heat > 对象 heat > 旧 clickcount）
+    const heatValue = (typeof window.brHeat === 'function' ? window.brHeat(station) : (parseInt(station.clickcount, 10) || 0));
+    const heat = heatLevel(heatValue);
+    const clicksFormatted = formatClicks(heatValue);
 
     // 在线检测
     const isTested = testedStationUrls.has(station.url) || testedStationUrls.has(station.url_resolved);
@@ -1302,7 +1304,7 @@ function renderStationItemHTML(station, opts) {
             '<div class="station-info">' +
                 '<div class="station-name-row">' +
                     '<span class="station-name" title="' + sName + '">' + sName + '</span>' +
-                    (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (station.clickcount || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
+                    (clicksFormatted ? '<span class="station-heat" title="' + window.t('clicks') + ': ' + (heatValue || 0) + '">' + heat + clicksFormatted + '</span>' : '') +
                 '</div>' +
                 '<div class="station-meta">' +
                     _metaHtml +

@@ -368,7 +368,8 @@ function _renderRecommendPage(container) {
         // 与已有的延迟圆点(8px)+音质签(约20px) 无法共存——实测会把圆点和 HQ 挤出可视区。
         // 故网格卡只出红色数字（信息本体），火焰档位保留在列表页 .station-heat。
         var _heatHtml = '';
-        var _cc = parseInt(station.clickcount, 10) || 0;
+        // 2026-12-07：统一热度口径，避免同台在不同栏目显示不同数字
+        var _cc = (typeof window.brHeat === 'function' ? window.brHeat(station) : (parseInt(station.clickcount, 10) || 0));
         if (_cc > 0) {
             var _num = (typeof formatClicks === 'function') ? formatClicks(_cc) : String(_cc);
             if (_num) {
@@ -684,6 +685,7 @@ function _renderRecommendPage(container) {
             if (!stations || stations.length < MAX_TOTAL) return;
             try {
                 localStorage.setItem(CACHE_KEY, JSON.stringify({ ver: CACHE_VER, date: today, stations: stations }));
+                window._brHeatMap = null; // 热度映射失效，下一帧按新缓存取数
             } catch(e) {}
         }
 

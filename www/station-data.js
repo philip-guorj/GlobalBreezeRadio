@@ -1377,6 +1377,39 @@
     window._buildConnectivityHTML = _buildConnectivityHTML;
     window._speechRateTier = _speechRateTier;
 
+    // ============ 统一热度取数（2026-12-07）============
+    // 背景：同一个电台在不同栏目的 clickcount 来自不同时期的快照——
+    //   「我的收藏」用 localStorage.radioFavorites 里的旧 clickcount（如 434 / 1286），
+    //   「猜你喜欢」用当日 API 缓存（服务端已 heat AS clickcount，如 611 / 1798），
+    //   列表页与详情抽屉又各读一次旧值。渲染层只读 clickcount，故同台数字不一致。
+    // 口径：当日推荐缓存 heat > 对象自带 heat > 旧 clickcount。
+    // 调用方在推荐缓存刷新后把 _brHeatMap 置空即可失效。
+    window._brHeatMap = null;
+    window.brHeat = function (st) {
+        if (!st) return 0;
+        var id = String(st.id || st.station_id || '');
+        try {
+            var today = new Date().toISOString().slice(0, 10);
+            var map = window._brHeatMap;
+            if (!map || map.date !== today) {
+                var c = JSON.parse(localStorage.getItem('br_recommend_cache') || 'null');
+                var m = {};
+                if (c && c.date === today && Array.isArray(c.stations)) {
+                    c.stations.forEach(function (s) {
+                        var k = String(s.station_id || s.id || '');
+                        if (k && typeof s.clickcount === 'number') m[k] = s.clickcount;
+                    });
+                }
+                map = { date: today, map: m };
+                window._brHeatMap = map;
+            }
+            if (id && map.map[id] != null) return map.map[id];
+        } catch (e) {}
+        var h = parseInt(st.heat, 10) || 0;
+        if (h > 0) return h;
+        return parseInt(st.clickcount, 10) || 0;
+    };
+
     // ============ 电台分享 ============
 
     /**
