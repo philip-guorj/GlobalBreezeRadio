@@ -5,6 +5,10 @@ generate_playlists.py — 智能歌单生成
 按时段生成场景歌单，每个场景 Top 30 电台。
 依赖: compute_quality_score.py 产出的 quality_score
 
+热度口径（2026-12-07）：输出 heat（= clickcount 外部基线 + local_clicks 本站会话）
+并别名成 clickcount，与线上各栏目一致；is_active 不再作为过滤条件，
+历史流被巡检下线但仍有 heat 的台保留（用户 2026-12-07 指定）。
+
 输出: /var/www/breezeradio/static/playlists.json
 
 用法:
@@ -204,7 +208,7 @@ def dedup_by_name(stations, sort_key='_sort'):
 
 def build_where(s, cur):
     """根据场景配置构建 SQL WHERE 条件"""
-    clauses = ["s.is_active = true", "s.quality_score IS NOT NULL", "s.quality_score >= 25", "s.url_resolved IS NOT NULL AND s.url_resolved != ''"]
+    clauses = ["s.quality_score IS NOT NULL", "s.quality_score >= 25", "s.url_resolved IS NOT NULL AND s.url_resolved != ''"]
     params = []
 
     if s['require_online']:
@@ -257,20 +261,20 @@ def main():
             sql = f"""
                 SELECT s.id, s.name, s.url, s.url_resolved, s.favicon,
                        s.country, s.countrycode, s.language, s.tags, s.audio_type,
-                       s.bitrate, s.codec, s.delay_ms, s.quality_score, s.clickcount
+                       s.bitrate, s.codec, s.delay_ms, s.quality_score, s.heat AS clickcount
                 FROM stations s
                 WHERE {where}
-                ORDER BY s.clickcount DESC NULLS LAST, s.quality_score DESC
+                ORDER BY s.heat DESC NULLS LAST, s.quality_score DESC
                 LIMIT {LIMIT * FETCH_MULTIPLIER}
             """
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(sql, params)
                 candidates = cur.fetchall()
 
-            # 按 clickcount + tag_match 综合排序（clickcount 为第一权重）
+            # 按 heat + tag_match 综合排序（heat 为第一权重；此处 clickcount 已是 heat 别名）
             for c in candidates:
                 tag_score = score_tag_match(c['tags'], config['prefer_tags'], config['exclude_tags'])
-                # clickcount 取对数压缩范围，与 quality_score 叠加
+                # heat 取对数压缩范围，与 quality_score 叠加
                 click_score = math.log1p(c.get('clickcount') or 0) * 5
                 c['_sort'] = click_score + (c['quality_score'] or 0) + max(tag_score, 0)
 
