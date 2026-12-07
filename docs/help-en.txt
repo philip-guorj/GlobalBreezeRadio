@@ -1,0 +1,227 @@
+GlobalBreezeRadio · User Guide (English)
+Global radio aggregation tool, completely free & ad-free
+
+1. Getting Started
+
+Q1. How to register / log in?
+A1. Enter your email and nickname, then tap "Start Listening". Favorites and listening history sync across devices after login.
+
+Q2. Can I listen without logging in?
+A2. Tap "Skip, just listen". Your local records will be merged into your account when you log in later.
+
+2. Playing Stations
+
+Q3. How to search for a station?
+A3. Tap "Explore" at the bottom and type a station name, language or country. Search covers every region, regardless of the region limits applied to recommendation sections.
+
+Q4. How to play a station?
+A4. Tap any station card.
+
+Q5. How to pause / resume?
+A5. Tap the play / pause button on the bottom player bar.
+
+Q6. How to see station details?
+A6. Tap the mini player bar to open Minimal Mode; tap the three dots to reach the Info page — country, language, tags, latency, speaking rate and an AI summary. Similar stations are the third page.
+
+Q7. What do the dot colors mean?
+A7. 🟢 low latency　🟠 medium　🔴 high　⚪ no data — reflecting a station's response speed.
+
+Q8. How do I know which station is playing?
+A8. The playing station is highlighted: a theme-colored bar appears on its left in list views, its dot blinks in card views, and the bottom player bar shows it as well.
+
+Q9. How to set a sleep timer?
+A9. Two entry points, same durations (15 / 30 / 45 / 60 minutes):
+- the clock button at the right of the mini player bar;
+- the clock button in Minimal Mode controls.
+Once set, the remaining time appears next to the button. When it reaches zero, playback stops and the app closes. It keeps working while the screen is off. Tap the clock button again to cancel.
+
+3. Favorites & Groups
+
+Q10. How to favorite / unfavorite?
+A10. Tap ☆/★ on the player bar while playing; long-press a card on any page to toggle its favorite status; you can also long-press a card on the favorites page to remove it.
+
+Q11. How to view my favorites?
+A11. Switch to the "Favorites" tab at the top of the home page.
+
+Q12. What is "All Favorites"?
+A12. "All Favorites" at the bottom of the favorites page is your complete favorites list. Like custom groups, it can be collapsed and expanded.
+
+Q13. How to create a group?
+A13. Tap "+ New Group" to the right of the "My Groups" title on the favorites page and enter a name.
+
+Q14. How to add a station to a group?
+A14. Tap + on a group header and tick stations from all of your favorites in the panel; tap − to remove stations from that group.
+
+Q15. How to move a station out of a group?
+A15. Tap − on a group header and tick the stations in this group to remove; unfavoriting a station also removes it from every group at once.
+
+Q16. How to rename or dissolve a group?
+A16. Tap ⋯ on a group header and choose "Rename" or "Dissolve" in the menu. Dissolving only removes the group itself; stations stay in "All Favorites".
+
+4. Earbuds / Notification Bar Switching
+
+Q17. On earbuds / car Bluetooth, what order does next / previous use?
+A17. The order of the list you are currently in:
+- tap a station in "All Favorites" → cycles through your whole favorites;
+- tap a station inside a group → loops only within that group;
+- tap a station in a category / recommendation / search result → limited to that section.
+
+Q18. Why do the earbud buttons not switch to the section I just browsed?
+A18. The switch range updates only when you "tap a station". If you only browsed without tapping, the earbud buttons still cycle the previous section — tap any station in the current section to switch over.
+
+Q19. Does it auto-play on launch?
+A19. With "▶️ Auto-play" enabled on the "Me" page, logged-out users play the locally most-played station, while returning users resume the station they listen to most.
+
+5. Minimal Mode
+
+Q20. What is Minimal Mode and how do I switch?
+A20. Minimal Mode reduces the UI to one station per screen: just the dial, station name and transport controls — no lists, no decoration.
+Enable it at "Me → Listening Mode → Minimal"; the switch applies instantly. Choose "Standard" to go back.
+
+Q21. What are the three pages in Minimal Mode?
+A21. The three dots at the bottom are three pages — swipe sideways or tap the side arrows:
+1. Cover — artwork, name, play / previous / next; swipe up-down to change station;
+2. Info — country, language, tags, latency, speaking rate and an AI summary;
+3. Similar — recommended stations of the same kind; tap a card to switch to it.
+
+Q22. What is the "Favorites" row at the bottom of Minimal Mode?
+A22. It is the switching source: it decides which list the up/down swipe cycles through — Favorites / For You / Local Hot / Global Hot / Mood Playlists / Nearby. Tap to switch; your choice is remembered.
+
+Q23. Why does the Similar Stations page show an upgrade prompt?
+A23. Similar-station recommendations are a membership benefit. Non-members see an entitlement note instead of the list; everything else keeps working without membership.
+
+Q28. How do I leave Minimal Mode and return to the main screen?
+A28. Three ways:
+- tap "Back" at the top left (it reads "Close split view" in the split layout);
+- swipe down from the very top of the screen and release past a short distance;
+- swipe inward from either screen edge (system back gesture).
+
+Q52. What does the amber line on the minimal-player dial mean?
+A52. It shows the current local time at the station: a 12-hour circle with 12 at the top, moving clockwise. The AM / PM marker inside the 12 o’clock tick tells morning from afternoon.
+The time is derived from the station’s country/region data; the line is hidden when it cannot be resolved. Leaving the minimal player stops the clock.
+
+6. Recommendations, Rankings & History
+
+Q24. How to get personalized recommendations?
+A24. Listen and favorite more; "For You" gradually matches your taste (requires login).
+
+Q25. Where is the popularity ranking?
+A25. Open the "Recommended" page on the home screen for the hot ranking.
+
+Q26. Where can I see my listening history?
+A26. "Me → Listening History" lists the stations you played over the last 7 days, grouped by date; several plays of the same station on one day appear once.
+
+Q27. How is the history ordered? Does it show durations?
+A27. Newest date first; the most recent day is expanded by default and other days collapse. Only the station directory is shown (artwork / name / country) — listening durations are deliberately hidden so the list never feels like a scoreboard.
+
+Q34. Why can't I find some Chinese-language stations in "For You / Local Hot / Global Hot / Mood Playlists"?
+A34. Those recommendation sections only include stations from Mainland China, Hong Kong and Macao. To listen to stations from other regions, use "Search" — it covers all regions.
+
+Q53. What is the heat number on station cards?
+A53. Heat is the station’s cumulative play count (clickcount). List cards show a flame tier and a shortened number (e.g. 675 / 1.8k / 3.4万); category grids show the number; the station info drawer shows “Heat · total plays”.
+A station without a heat number simply lacks that statistic — it still plays normally.
+
+7. Interface & Personalization
+
+Q29. How to change theme color / dark mode?
+A29. Expand "🎨 Color Scheme" on the "Me" page: theme color (Brand Red is free; other classic / blue palettes are VIP-only) and light / dark mode (System / Light / Dark) live here.
+
+Q35. How can I fit more stations on one screen?
+A35. Two switches on the "Me" page work together:
+- "Compact view" on — shrinks home / explore / similar-station cards by one size, so more fit per screen;
+- "Text Size" — adjusts interface font size; applies instantly.
+
+Q36. What does "Split direction" do?
+A36. It is for foldables and tablets: choose Auto / Vertical / Horizontal to decide how the minimal player and the list share the screen. On a normal phone held upright, keep "Auto".
+
+Q37. What is "News language" for?
+A37. It filters the language of news / talk programmes only; music stations are unaffected. Pick a language here when you want news in that language, without changing the interface language.
+
+Q51. How do I enable Car mode, and what does it change?
+A51. Go to Me → Listening Mode → Car mode and tap to toggle it on or off.
+When on, the layout becomes two columns (list on the left, player on the right), touch targets are enlarged, and the 3D flip animation is disabled — designed for large landscape head units.
+
+8. Account, Sync & Updates
+
+Q30. How do favorites and history sync?
+A30. Favorites, groups and listening history sync automatically after login; to sync immediately, tap "Sync now" under "Me → ☁️ Sync Favorites".
+
+Q31. How to log out?
+A31. Expand the "Account" card at the top of the "Me" page and tap "Log out".
+
+Q32. How to check for updates?
+A32. On "Me → About & Support", tap "Check for updates": when a new version is found it downloads automatically — restart the app once done, no reinstall needed. On the web you will be asked to refresh the page.
+
+Q33. How to download the Android app?
+A33. On the website, open "Me → Version Update" and tap "📲 Download Android App (APK)". In the mobile app, native-level updates prompt you automatically — download the APK and restart. You can also search "GlobalBreezeRadio" on Google Play to get the latest app, or tap this link: https://play.google.com/store/apps/details?id=com.globalbreeze.radio&pcampaignid=web_share
+
+9. VIP Membership
+
+Q38. What does VIP include?
+A38. Eight benefits:
+1. Minimal player — full-screen single-station listening, no lists or decoration;
+2. Station info & similar stations — the second and third pages of Minimal Mode;
+3. AI summary — a content overview for each station;
+4. AI smart search — describe what you want in a sentence and let AI find stations;
+5. Load more stations — no cap when scrolling a list;
+6. Stable volume — evens out stations that are too loud or too quiet;
+7. Theme colours — classic / blue palettes beyond Brand Red;
+8. Live subtitles — tap CC on the minimal player for synchronised captions.
+
+Q39. How do I get VIP?
+A39. Go to "Me → Account info → Recharge & Subscribe", pay via WeChat QR, then upload your payment screenshot; access is granted automatically after review.
+You can subscribe while signed out, but VIP then applies to this device only. Sign in first and it follows your account across devices.
+
+Q40. What is the 7-day free trial?
+A40. The Android build grants 7 days of VIP on registration; all benefits work during the trial. When it ends you simply return to the free tier — no automatic charge, nothing to cancel.
+On iOS the trial belongs to the App Store subscription and follows different rules: it auto-renews unless cancelled, and you can cancel early in system Subscriptions.
+
+Q41. What happens when VIP expires? How do I renew?
+A41. One week before expiry the account card on "Me" shows "Membership expires in X days — tap to renew"; once expired it reads "Membership expired" — tap either to renew.
+iOS (App Store) and Google Play subscriptions auto-renew under their own rules and must be cancelled in the respective subscription settings; no other method charges you automatically after expiry.
+
+Q42. I changed phones or reinstalled — is my VIP still there?
+A42. Yes. Sign in with the same account and it is restored; iOS / Android / Web share one entitlement.
+VIP bought while signed out is bound to that device only — signing in later links it to your account so it survives a device change.
+
+Q50. Where do I turn on subtitles?
+A50. Subtitles live in the minimal player: tap CC below the station name. The original text appears above the translation, synced to what is playing. The standard player has no such entry.
+Subtitles are a VIP benefit; non-members see the upgrade prompt. There is a daily quota that resets the next day. On Android, on-device recognition handles English stations (the model downloads on first tap) and translation uses the network; if on-device recognition is unavailable, cloud subtitles take over, and if the cloud fails too, the recognised original text is shown.
+
+10. Me Page Quick Guide
+
+Q43. How do I add the GlobalBreezeRadio widget to my home screen?
+A43. Go to Me → Appearance → Add home screen widget. Confirm the placement in the system prompt; the app cannot place it silently.
+The entry appears only in the native Android build (Android 8.0+ with a supported launcher); it is hidden on iOS and the web. If your launcher does not support the request, long-press an empty area of the home screen → Widgets and add GlobalBreezeRadio manually.
+
+Q44. How do I change the widget colour? What does the notification show after switching stations from the widget?
+A44. In the same card, choose Silver / Orange / Space grey under Widget colour. The change applies to every widget instance immediately.
+After switching stations from the widget, the notification media card keeps showing the app icon instead of reusing the previous station artwork.
+
+Q44b. What is the time shown on the widget?
+A44b. The right end of the station-name row shows the current time (HH:mm). Tap it to cycle the sleep timer: 15 → 30 → 45 → 60 → cancel. While active it shows a countdown ("⏱ minutes left"); when it fires, playback stops automatically and the clock returns.
+It shares the same setting as the in-app sleep timer: set it in the app and the widget shows the countdown too.
+
+Q45. Where do I change the interface language?
+A45. Go to Me → Language → Interface language and choose 中文 or English. It changes menus and labels only, leaves news-language filtering untouched, and applies immediately.
+
+Q46. How do I change the text size?
+A46. Go to Me → Appearance → Text size. Five free presets are available — 90%, 100%, 110%, 120% and 130% — and each applies as soon as you tap it. To fit more stations on screen, turn on Compact view in the same group as well.
+
+Q47. Where do I switch between Standard and Minimal listening?
+A47. Go to Me → Listening → Listening Mode and choose Standard or Minimal; the switch applies immediately.
+The minimal player is a VIP benefit (also available during the 7-day trial). Non-members see the upgrade prompt and stay in the current mode. You can also pick a mode on the sign-in screen.
+
+Q48. How do I set autoplay on launch?
+A48. Go to Me → Listening → Playback settings → Autoplay. With the switch on, the app starts playing a station at launch.
+Sources: current behaviour (returning users get their most-played station; signed-out users get the locally most-played one), last played station, or a custom station picked from your favourites. If you cancel the custom pick, it falls back to the current behaviour.
+
+Q49. Where is Stable volume?
+A49. Go to Me → Listening → Playback settings → Stable volume. VIP members get an on/off switch (on by default) that evens out stations that are too loud or too quiet. Non-members see a locked prompt that opens the upgrade guide.
+
+Q54. What is the station library store?
+A54. Go to Me → 🛒 Station Library Store. The panel shows library specifications and pricing rules and lets you place an order.
+The free tier puts 99 popular stations permanently in your local library; the full library is ¥99 one-off (62,984 stations, snapshot as of 2026-11-30); category/search subsets are priced per station — ¥0.01 for standard, ¥0.02 for lossless/HQ — rounded down to whole yuan, with the free tier not charged twice.
+Payment uses a personal QR code plus an uploaded payment proof; access is granted after review, not through App Store / Google Play in-app purchases.
+
+Updated: 2026-12-07

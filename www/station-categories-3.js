@@ -1451,12 +1451,12 @@
             { sec: 'helpSec2', qs: [3, 4, 5, 6, 7, 8, 9] },
             { sec: 'helpSec3', qs: [10, 11, 12, 13, 14, 15, 16] },
             { sec: 'helpSec4', qs: [17, 18, 19] },
-            { sec: 'helpSec5', qs: [20, 21, 22, 23, 28] },
-            { sec: 'helpSec6', qs: [24, 25, 26, 27, 34] },
-            { sec: 'helpSec7', qs: [29, 35, 36, 37] },
+            { sec: 'helpSec5', qs: [20, 21, 22, 23, 28, 52] },
+            { sec: 'helpSec6', qs: [24, 25, 26, 27, 34, 53] },
+            { sec: 'helpSec7', qs: [29, 35, 36, 37, 51] },
             { sec: 'helpSec8', qs: [30, 31, 32, 33] },
-            { sec: 'helpSec9', qs: [38, 39, 40, 41, 42] },
-            { sec: 'helpSec10', qs: [43, 44, 45, 46, 47, 48, 49] }
+            { sec: 'helpSec9', qs: [38, 39, 40, 41, 42, 50] },
+            { sec: 'helpSec10', qs: [43, 44, '44b', 45, 46, 47, 48, 49, 54] }
         ];
         // 1596：开通方式随平台不同，必须按平台选答案键——
         // iOS 走 App Store 订阅；Play 版走 Google Play 订阅；Android（非 Play）/Web 走微信扫码。
@@ -1487,7 +1487,7 @@
             s.qs.forEach(function(i) { html += q(i); });
         });
         html += '<p style="font-size:11px;color:var(--gray-500);text-align:center;margin-top:20px;">'
-            + (_t('helpUpdated') || '更新日期：2026-11-22') + '</p>';
+            + (_t('helpUpdated') || '更新日期：2026-12-07') + '</p>';
         content.innerHTML = html;
         box.appendChild(close);
         box.appendChild(content);

@@ -19,6 +19,7 @@
 
 | versionCode | versionName | 日期 | 类型 | 说明 |
 | --- | --- | --- | --- | --- |
+| 1801 | 7.21.18 | 2026-12-07 | patch | 使用帮助更新：补 44b 小组件时钟问答、VIP 权益补实时字幕、新增字幕/车机模式/表盘亮线/热度/电台库商店问答，更新日期至 2026-12-07，导出中英文帮助文本 |
 | 1800 | 7.21.17 | 2026-12-07 | patch | 我的页各级子页与弹窗文字尺寸收紧：帮助指南标题/章节头、电台来源·本地库·商店面板标题、VIP 开通弹窗标题统一 16px，账号详情头像 32→24px |
 | 1799 | 7.21.16 | 2026-12-06 | patch | harden_service_env 冲突顺序感知（EnvironmentFile 在后则保留 .env 值）+ 重复 EnvironmentFile 去重自愈 |
 | 1798 | 7.21.15 | 2026-12-06 | patch | harden_service_env 补第三形态分支（无 Environment=/EnvironmentFile= 时插入引用）+ 双 EnvironmentFile 写盘前拦截 |
