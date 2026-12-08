@@ -11,6 +11,7 @@ SSH 连接公共模块
 """
 import os
 import sys
+import time
 from typing import Optional, Tuple
 
 # Fix GBK console encoding on Windows
@@ -57,26 +58,50 @@ def get_db_password() -> str:
     return shlex.quote(pw)
 
 
-def get_ssh_client() -> "paramiko.SSHClient":
-    """创建并返回已连接的 SSH 客户端（优先密钥登录，密码为空时走密钥）"""
+def get_ssh_client(retries: int = 6, retry_delay: float = 3.0) -> "paramiko.SSHClient":
+    """创建并返回已连接的 SSH 客户端（优先密钥登录，密码为空时走密钥）
+
+    重试说明：到本服务器的 SSH 链路存在偶发的握手阶段阻断（表现为
+    ``SSHException: No existing session``，TCP 与 HTTP 均正常），属瞬时故障。
+    单次连接失败即中断整个发放流程代价过高（热更脚本会因此丢失已生成的包），
+    故在此做有限次重试；重试耗尽后抛出最后一次异常，行为与原来一致。
+
+    :param retries: 最大尝试次数（含首次），默认 6
+    :param retry_delay: 失败后等待秒数，按尝试次数线性递增
+    """
     import paramiko
 
     # 生产环境（服务器 tencent-vpn 密钥）优先密钥登录；未设置密码时使用密钥文件
     key_filename = os.getenv("BR_SSH_KEY") if not PASSWORD else None
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    print(f"🔌 连接 {USER}@{SERVER} ...")
-    client.connect(
-        SERVER,
-        username=USER,
-        password=PASSWORD,
-        timeout=15,
-        allow_agent=False,
-        look_for_keys=False,
-        key_filename=key_filename,
-    )
-    print("✅ SSH 连接成功")
-    return client
+    last_exc = None
+    for attempt in range(1, max(1, retries) + 1):
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        print(f"🔌 连接 {USER}@{SERVER} ..." + (f"（第 {attempt}/{retries} 次尝试）" if attempt > 1 else ""))
+        try:
+            client.connect(
+                SERVER,
+                username=USER,
+                password=PASSWORD,
+                timeout=15,
+                allow_agent=False,
+                look_for_keys=False,
+                key_filename=key_filename,
+            )
+            print("✅ SSH 连接成功")
+            return client
+        except Exception as e:
+            last_exc = e
+            try:
+                client.close()
+            except Exception:
+                pass
+            if attempt >= max(1, retries):
+                break
+            wait = retry_delay * attempt
+            print(f"  ⚠️ SSH 连接失败（{type(e).__name__}: {e}），{wait:.0f}s 后重试")
+            time.sleep(wait)
+    raise last_exc
 
 
 def run(client, cmd: str, timeout: int = 60) -> Tuple[str, str]:
