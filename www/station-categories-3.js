@@ -1690,6 +1690,18 @@
         var btn = document.getElementById('moreThemesBtn');
         if (btn) btn.textContent = expanded ? ((window.t && window.t('lessThemes')) || '收起主题') : ((window.t && window.t('moreThemes')) || '更多主题');
     }
+    // 语言切换 → 重渲染外观区两处「烘焙进 innerHTML / 静态 HTML」的文案（2026-12-08）：
+    //   1) #moreThemesBtn：文案由 _syncThemeVisibility() 写死为切换瞬间的语言，
+    //      只在主题变更时重算，切语言不触发 → 英文下仍显示「更多主题」；
+    //   2) #mineFontSizeBody 的说明行：由 _renderFontSizeCard() 用 mineFontSizeDesc 生成，
+    //      只在页面初始化时渲染一次 → 英文下仍显示「选取界面文字大小…」。
+    // 两处键在 en 段齐全（moreThemes / lessThemes / mineFontSizeDesc），缺的是刷新时机。
+    if (window.eventBus && typeof window.eventBus.on === 'function') {
+        window.eventBus.on('language-changed', function () {
+            _syncThemeVisibility();
+            _renderFontSizeCard();
+        });
+    }
     window._toggleMoreThemes = function () {
         var grid = document.getElementById('colorThemeGrid');
         if (!grid) return;

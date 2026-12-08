@@ -129,10 +129,15 @@
         try { on = !!(window.PureListen && window.PureListen.isCarMode && window.PureListen.isCarMode()); } catch (e) {}
         var btn = document.getElementById('mineCarModeBtn');
         if (btn) {
-            btn.textContent = (t('mineCarMode', '车机模式') + '：' + (on ? t('on', '开') : t('off', '关')));
+            // 分隔符随语言切换：中文用全角「：」，英文用半角「: 」，否则英文下出现「Car mode：Off」混排。
+            var sep = (window.getLanguage && window.getLanguage() === 'en') ? ': ' : '：';
+            btn.textContent = (t('mineCarMode', '车机模式') + sep + (on ? t('on', '开') : t('off', '关')));
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
             btn.classList.toggle('pl-mode-active', on);
         }
+        // 说明文字原先是 index.html 里的静态中文，英文界面下一直显示「左右双栏（列表 + 播放页）…」。
+        // 改为按语言写入（键 mineCarModeDesc 中英齐全），与本卡其它文案口径一致。
+        setText('mineCarModeDesc', t('mineCarModeDesc', '左右双栏（列表 + 播放页）、触控放大、禁 3D 翻面'));
     }
 
     // ---------- 1675 单台连续收听上限（封顶） ----------

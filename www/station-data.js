@@ -1377,6 +1377,22 @@
     window._buildConnectivityHTML = _buildConnectivityHTML;
     window._speechRateTier = _speechRateTier;
 
+    // ============ 语言切换 → 立即重渲染运行状态卡片体（2026-12-08）============
+    // 「我的」页运行状态卡（#mineServerStatus）的两段文案——连接状态与电台统计——
+    // 都由本闭包的 _renderMineConnStatus() / _buildStatsHTML() 生成，语言键在 en 段齐全
+    // （connPrefix / connChecking / footerStatsAvailable / footerStatsChecks 等）。
+    // 但这两个函数原先只在 60s 轮询里被调用，applyTranslations 又不碰它们（它们是运行时
+    // 状态，不是静态 DOM），于是切语言后卡片标题已是英文、卡片体仍是中文，直到下一次
+    // 轮询才自愈 —— 表现为「英文翻译不完整」。这里在语言变更时立即重渲染一次。
+    function _rerenderMineStatusOnLangChange() {
+        _renderMineConnStatus();
+        var footer = document.getElementById('pageFooterStats');
+        if (footer) footer.innerHTML = _buildStatsHTML();
+    }
+    if (window.eventBus && typeof window.eventBus.on === 'function') {
+        window.eventBus.on('language-changed', _rerenderMineStatusOnLangChange);
+    }
+
     // ============ 统一热度取数（2026-12-07）============
     // 背景：同一个电台在不同栏目的 clickcount 来自不同时期的快照——
     //   「我的收藏」用 localStorage.radioFavorites 里的旧 clickcount（如 434 / 1286），
