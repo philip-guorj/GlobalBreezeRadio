@@ -19,6 +19,10 @@ const dataSrc = readFileSync(path.join(root, 'www/station-data.js'), 'utf8');
 const gridSrc = readFileSync(path.join(root, 'www/station-categories.js'), 'utf8');
 const listSrc = readFileSync(path.join(root, 'www/station-renderer.js'), 'utf8');
 const drawerSrc = readFileSync(path.join(root, 'www/station-drawer.js'), 'utf8');
+const exploreSrc = readFileSync(path.join(root, 'www/station-categories-2.js'), 'utf8');
+const pureSrc = readFileSync(path.join(root, 'www/pure-listen.js'), 'utf8');
+const sppSrc = readFileSync(path.join(root, 'www/station-player-page.js'), 'utf8');
+const cssSrc = readFileSync(path.join(root, 'www/styles.css'), 'utf8');
 
 function makeBrHeat(cache) {
     const marker = 'window.brHeat = function (st) {';
@@ -70,5 +74,23 @@ describe('首页热度统一取数', () => {
 
     it('推荐缓存刷新后热度映射失效', () => {
         expect(gridSrc).toContain('window._brHeatMap = null');
+    });
+});
+
+describe('探索页与相似电台卡片热度', () => {
+    it('三处卡片都调用 brHeat 并输出热度节点', () => {
+        expect(exploreSrc).toContain('window.brHeat(st)');
+        expect(exploreSrc).toContain('category-card-heat');
+        expect(pureSrc).toContain('window.brHeat(s)');
+        expect(pureSrc).toContain('pl-sim-heat');
+        expect(sppSrc).toContain('window.brHeat(st)');
+        expect(sppSrc).toContain('spp-rec-heat');
+    });
+
+    it('探索卡热度被 meta 白名单放行，且三处都有样式', () => {
+        expect(cssSrc).toContain(':not(.category-card-heat)');
+        expect(cssSrc).toContain('.category-card .category-card-heat');
+        expect(cssSrc).toContain('.pl-sim-card .pl-sim-heat');
+        expect(cssSrc).toContain('.spp-rec-meta .spp-rec-heat');
     });
 });

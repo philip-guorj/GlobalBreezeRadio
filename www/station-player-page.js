@@ -170,10 +170,22 @@
             const dotTitle = (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--');
             var flagText = st.countrycode || st.country ? (st.countrycode || st.country || '').substring(0, 2).toUpperCase() : '';
             var suid = st.station_uuid || st.station_id || st.id || '';
+            // 2026-12-08：相似电台卡补播放热度。统一走 brHeat（生成列 heat），
+            // 与首页方卡同口径：只出格式化数字，火焰档位保留在列表页。
+            var _hv = (typeof window.brHeat === 'function') ? window.brHeat(st) : (parseInt(st.clickcount, 10) || 0);
+            var _heatHtml = '';
+            if (_hv > 0 && typeof formatClicks === 'function') {
+                var _hn = formatClicks(_hv);
+                if (_hn) {
+                    var _ht = (window.t ? window.t('clicks') : '点击量') + ': ' + _hv;
+                    _heatHtml = '<span class="spp-rec-heat" title="' + _ht.replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">' + _hn + '</span>';
+                }
+            }
             html += '<button type="button" class="spp-rec-item" data-idx="' + r.index + '" data-uuid="' + (suid || '').replace(/"/g, '&quot;') + '">'
                 + window._faviconImgTag(st.favicon, 'spp-rec-logo', '', '', st)
                 + '<span class="spp-rec-name-wrap"><span class="spp-rec-name">' + name + '</span></span>'
                 + '<span class="spp-rec-meta">'
+                + _heatHtml
                 + (flagText ? '<span class="spp-rec-flag">' + flagText + '</span>' : '')
                 + '</span>'
                 + '</button>';

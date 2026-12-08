@@ -2473,6 +2473,32 @@
     flex-shrink: 0;
     margin-right: 3px;
 }
+/* 2026-12-08：探索结果卡 / 相似电台卡的播放热度（生成列 heat）。
+   与首页方卡同构：圆点钉左下、音质签钉右下，热度取底部中央；只出数字，不带火焰。 */
+.explore-results .category-grid .category-card .category-card-heat,
+.pl-sim-card .pl-sim-heat {
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    transform: translateX(-50%);
+    font-size: var(--font-9);
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--heat-color, #9e5b3c);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 1;
+}
+.spp-rec-meta .spp-rec-heat {
+    color: var(--heat-color, #9e5b3c);
+    font-size: var(--font-9);
+    line-height: 1;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
         .category-card-meta .category-card-dot,
         .station-card-meta .station-card-dot,
         .recommend-card-meta .recommend-card-dot {
@@ -7581,7 +7607,7 @@ html.br-dark-mode #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .s
    （2026-12-05：热度 .recommend-card-heat 首版就被这条规则吃掉）。 */
 #pageHome .recommend-grid .recommend-card-meta > :not(.q-tag):not(.recommend-card-dot):not(.recommend-card-heat),
 #pageHome .category-grid:not(#favGrid):not(.fav-group-grid) .station-card-meta > :not(.q-tag):not(.station-card-dot),
-.explore-results .category-grid .category-card-meta > :not(.q-tag):not(.category-card-dot) {
+.explore-results .category-grid .category-card-meta > :not(.q-tag):not(.category-card-dot):not(.category-card-heat) {
     display: none;
 }
 .recommend-card-meta .q-tag,

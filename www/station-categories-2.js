@@ -90,11 +90,23 @@
             var url = resolveStreamUrl(st) || '';
             var isFav = isFavorite({url: st.url, url_resolved: st.url_resolved});
             var _qHtml = (window.qualityTagHtml ? window.qualityTagHtml(st) : '');
+            // 2026-12-08：探索结果卡补播放热度。统一走 brHeat（生成列 heat），
+            // 与首页方卡同口径：只出格式化数字，火焰档位保留在列表页。
+            var _hv = (typeof window.brHeat === 'function') ? window.brHeat(st) : (parseInt(st.clickcount, 10) || 0);
+            var _heatHtml = '';
+            if (_hv > 0 && typeof formatClicks === 'function') {
+                var _hn = formatClicks(_hv);
+                if (_hn) {
+                    var _ht = (window.t ? window.t('clicks') : '点击量') + ': ' + _hv;
+                    _heatHtml = '<span class="category-card-heat" title="' + window._escapeHtml(_ht) + '">' + window._escapeHtml(_hn) + '</span>';
+                }
+            }
             grid.innerHTML += '<div class="category-card' + (isFav ? ' favorited' : '') + '" data-url="' + url + '" data-station-id="' + sid + '" data-station="' + _stationDataAttr(st) + '" data-favicon="' + (st.favicon || '') + '" data-delay-ms="' + delayMs + '" data-countrycode="' + (st.countrycode || '') + '" onclick="window.playStationByEl(this);event.stopPropagation();">'
                 + window._faviconImgTag(st.favicon, 'category-card-icon', '', '', st)
                 + '<div class="category-card-name" title="' + name + '">' + name + '</div>'
                 // 延迟圆点：搜索/探索结果与其它方卡统一（meta 行作挂载点，圆点绝对定位到左下角）
                 + '<div class="category-card-meta">'
+                + _heatHtml
                 + '<span class="category-card-dot ' + delayCls + '" title="' + (window.t ? window.t('delay') : '延迟') + ': ' + (delayMs > 0 ? delayMs + 'ms' : '--') + '">' + (isFav ? '★' : '●') + '</span>'
                 // 1449：音质短标（探索/搜索结果卡；无编码也无码率的台不显示）
                 + (_qHtml || '')

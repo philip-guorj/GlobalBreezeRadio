@@ -2163,10 +2163,22 @@
                 var _dms = s.delay_ms || 0;
                 var _dcls = (typeof window.delayClass === 'function') ? window.delayClass(_dms) : 'delay-unknown';
                 var _qtag = (typeof window.qualityTagHtml === 'function') ? window.qualityTagHtml(s) : '';
+                // 2026-12-08：相似电台卡补播放热度。统一走 brHeat（生成列 heat），
+                // 与首页方卡同口径：只出格式化数字，火焰档位保留在列表页。
+                var _hv = (typeof window.brHeat === 'function') ? window.brHeat(s) : (parseInt(s.clickcount, 10) || 0);
+                var _heatHtml = '';
+                if (_hv > 0 && typeof formatClicks === 'function') {
+                    var _hn = formatClicks(_hv);
+                    if (_hn) {
+                        var _ht = (window.t ? window.t('clicks') : '点击量') + ': ' + _hv;
+                        _heatHtml = '<span class="pl-sim-heat" title="' + escapeHtml(_ht) + '">' + escapeHtml(_hn) + '</span>';
+                    }
+                }
                 html += '<div class="pl-sim-card" data-sim-idx="' + i + '">' +
                     '<span class="pl-sim-box"><img class="pl-sim-art" src="' + src + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=&quot;app-icon.png&quot;"></span>' +
                     '<span class="pl-sim-name">' + escapeHtml(stationName(s)) + '</span>' +
                     '<span class="pl-sim-meta">' +
+                        _heatHtml +
                         '<span class="pl-sim-dot ' + _dcls + '" title="' + (window.t ? window.t('delayLabel', '延迟') : '延迟') + ': ' + (_dms > 0 ? _dms + 'ms' : '--') + '">●</span>' +
                         _qtag +
                     '</span>' +
