@@ -133,3 +133,36 @@ python3 scripts/upload_litert_model.py --model whisper --target prod
 ```
 
 别再手写临时部署脚本了，用 `deploy_www.py`。
+
+---
+
+## 七、备份策略（2026-12-08 起：只保留在本地硬盘）
+
+**背景**：服务器 `/home/ubuntu` 下三处定时备份目录累计 15.5 GB，磁盘占用达 81% 触发告警。
+用户决策：删除服务器备份，备份**只保留在本地硬盘**。
+
+**现状**：
+- 服务器 `crontab` 第 113 行已注释（`# DISABLED ... server-backup-all.sh`），不再产生备份文件；
+- 备份改由 `scripts/backup_to_local.py` 从服务器**流式生成、直接写本地**，服务器不落盘；
+- 调度 `~/Library/LaunchAgents/com.breezeradio.pull-fullbackup.plist`（每日 03:10，模板见 `scripts/com.breezeradio.localbackup.plist`）。
+
+**产物与保留**（默认 `~/Backups/ServerBackup/`）：
+
+| 产物 | 内容 | 频率 | 保留 |
+|---|---|---|---|
+| `db-*.sql.gz` | `pg_dumpall --clean --if-exists`（≈315 MB） | 每日 | 14 份 |
+| `config-*.tar.gz` | `/etc/nginx` `/etc/postgresql` `/home/ubuntu/.env`（≈48 KB） | 每日 | 14 份 |
+| `crontab-ubuntu-*.txt` | `crontab -l` | 每日 | 14 份 |
+| `www-*.tar.gz` | 全站与代码包（≈1.4 GB） | 周日 / `--with-www` | 2 份 |
+| `manifest.json` | 每次运行的产物字节数、耗时、失败项 | 每次 | — |
+
+**为什么落 `~/Backups` 而不是 `~/Documents/Weiyun`**：macOS TCC 保护 Documents，
+launchd 拉起的进程无 Full Disk Access，2026-12-08 03:10 的旧拉取任务即因
+`Operation not permitted` 失败。需要微云异地副本时，在交互会话中手动跑：
+
+```bash
+BR_LOCAL_BACKUP_ROOT=~/Documents/Weiyun/ServerBackup python3 scripts/backup_to_local.py
+```
+
+**实测速率**：服务器 → 本机约 211 KB/s（全库 315 MB 耗时 25 分钟），全站包 1.4 GB 约 1.9 小时。
+若网络中断，脚本丢弃 `.part` 并退出非 0，不会留下半个文件。

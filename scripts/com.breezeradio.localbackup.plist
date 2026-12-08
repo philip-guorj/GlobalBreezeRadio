@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  服务器备份「直落本地」（2026-12-08 起）
+  背景：服务器三处备份目录曾累计 15.5GB 触发磁盘告警，用户决定「备份只保留在本地硬盘」，
+        服务器 cron server-backup-all.sh 已停用，改由本任务从服务器流式生成 → 直接写本地。
+
+  为什么落 ~/Backups 而不是 ~/Documents/Weiyun：
+        macOS TCC 保护 Documents，launchd 拉起的进程无 Full Disk Access，
+        2026-12-08 03:10 的旧拉取任务即因 Operation not permitted 失败（日志实证）。
+  如需微云异地副本：交互会话中手动执行
+        BR_LOCAL_BACKUP_ROOT=~/Documents/Weiyun/ServerBackup python3 scripts/backup_to_local.py
+
+  生效方式：本文件内容改动后需重新加载（或下次登录自动生效）
+        launchctl bootout   gui/$(id -u)/com.breezeradio.pull-fullbackup
+        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.breezeradio.pull-fullbackup.plist
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.breezeradio.pull-fullbackup</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>/Users/mac/radio-pwa/scripts/backup_to_local.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>BR_LOCAL_BACKUP_ROOT</key>
+        <string>/Users/mac/Backups/ServerBackup</string>
+    </dict>
+    <key>WorkingDirectory</key>
+    <string>/Users/mac/radio-pwa</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>3</integer>
+        <key>Minute</key>
+        <integer>10</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/mac/Library/Logs/breeze-localbackup.launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/mac/Library/Logs/breeze-localbackup.launchd.log</string>
+    <key>RunAtLoad</key>
+    <false/>
+</dict>
+</plist>
