@@ -1,5 +1,5 @@
 GlobalBreezeRadio · User Guide (English)
-Global radio aggregation tool, completely free & ad-free
+Every station gets a health check — the more you listen, the smoother it feels
 
 1. Getting Started
 
@@ -172,6 +172,12 @@ Q39. How do I get VIP?
 A39. Go to "Me → Account info → Recharge & Subscribe", pay via WeChat QR, then upload your payment screenshot; access is granted automatically after review.
 You can subscribe while signed out, but VIP then applies to this device only. Sign in first and it follows your account across devices.
 
+  (The above applies to web / Android direct-download builds; store builds below)
+  [iOS (App Store build)] Tap any VIP feature in the app (Minimal Player, AI Smart Search, Live Subtitles) and the App Store subscription page opens directly: annual subscription, with a 7-day free trial for new users.
+Cancel or restore anytime in "Settings → Apple ID → Subscriptions". Once active it works across devices on the same Apple account.
+  [Google Play build] Tap any VIP feature in the app (Minimal Player, AI Smart Search, Live Subtitles), then subscribe through Google Play from the benefits page (annual, at the price shown in Google Play).
+Cancel or restore anytime in Google Play subscription settings. You can subscribe while signed out (valid on this device); signing in makes it work across devices.
+
 Q40. What is the 7-day free trial?
 A40. The Android build grants 7 days of VIP on registration; all benefits work during the trial. When it ends you simply return to the free tier — no automatic charge, nothing to cancel.
 On iOS the trial belongs to the App Store subscription and follows different rules: it auto-renews unless cancelled, and you can cancel early in system Subscriptions.
@@ -219,9 +225,4 @@ Sources: current behaviour (returning users get their most-played station; signe
 Q49. Where is Stable volume?
 A49. Go to Me → Listening → Playback settings → Stable volume. VIP members get an on/off switch (on by default) that evens out stations that are too loud or too quiet. Non-members see a locked prompt that opens the upgrade guide.
 
-Q54. What is the station library store?
-A54. Go to Me → 🛒 Station Library Store. The panel shows library specifications and pricing rules and lets you place an order.
-The free tier puts 99 popular stations permanently in your local library; the full library is ¥99 one-off (62,984 stations, snapshot as of 2026-11-30); category/search subsets are priced per station — ¥0.01 for standard, ¥0.02 for lossless/HQ — rounded down to whole yuan, with the free tier not charged twice.
-Payment uses a personal QR code plus an uploaded payment proof; access is granted after review, not through App Store / Google Play in-app purchases.
-
-Updated: 2026-12-07
+Updated: 2026-12-08

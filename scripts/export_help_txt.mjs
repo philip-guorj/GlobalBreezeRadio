@@ -66,8 +66,21 @@ const m = sc3.match(/var\s+HELP_SECTIONS\s*=\s*(\[[\s\S]*?\]);/);
 if (!m) throw new Error('未找到 HELP_SECTIONS 数组');
 const sections = vm.runInNewContext('(' + m[1] + ')');
 
-// 与前端 _HELP_ANS_KEY 对应：39 在不同平台走不同答案键，文本版取默认（网页/Android 非 Play）
+// 与前端 _HELP_ANS_KEY 对应：39 在不同平台走不同答案键。
+// 文本版主体取默认（网页 / Android 非 Play 渠道），另在答案后列出 iOS 与 Play 变体，
+// 避免这份文本被直接当作商店提交材料时，混入站外支付路径（App Store 3.1.1 / Play Payments）。
 const ANS_OVERRIDE = { 39: 'helpA39Default' };
+const PLATFORM_VARIANTS = {
+    39: [
+        [{ zh: 'iOS（App Store 版）', en: 'iOS (App Store build)' }, 'helpA39Ios'],
+        [{ zh: 'Google Play 版', en: 'Google Play build' }, 'helpA39Play']
+    ]
+};
+// 主体 A39 用的是 helpA39Default，仅适用于网页版与安卓官网（非 Play）渠道
+const DEFAULT_LABEL = {
+    zh: '（以上为网页 / 安卓官网渠道；商店版见下）',
+    en: '(The above applies to web / Android direct-download builds; store builds below)'
+};
 
 function render(lang, title) {
     const dict = T[lang];
@@ -89,6 +102,14 @@ function render(lang, title) {
             }
             lines.push('Q' + n + '. ' + q);
             lines.push('A' + n + '. ' + a, '');
+            const variants = PLATFORM_VARIANTS[n];
+            if (variants) {
+                if (DEFAULT_LABEL[lang]) lines.push('  ' + DEFAULT_LABEL[lang]);
+                for (const [label, key] of variants) {
+                    if (dict[key]) lines.push('  [' + label[lang] + '] ' + dict[key]);
+                }
+                lines.push('');
+            }
         }
     }
     lines.push(dict.helpUpdated || '');
