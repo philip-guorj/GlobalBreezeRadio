@@ -2969,8 +2969,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineSourcesTitle || '📻 电台来源';
     el = document.getElementById('mineLocalDbTitle');
     if (el) el.textContent = t.localDbEntry || '💾 本地电台库';
-    el = document.getElementById('mineStoreTitle');
-    if (el) el.textContent = t.libstoreEntry || '🛒 电台库商店';
     // "检查更新"文字（在版本更新 card 中，网页访客同上面跳过低覆盖）
     var updateCheckEl = document.querySelector('#mineUpdateCard .mine-card-body > div > div > div:first-child');
     if (updateCheckEl && !_noNative) updateCheckEl.textContent = t.checkUpdate || '检查更新';

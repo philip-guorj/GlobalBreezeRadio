@@ -370,8 +370,6 @@
             + '<span class="help-item-text" data-lb="action" style="display:flex;flex-direction:column;gap:8px;width:100%;align-items:stretch;">'
             +   '<button data-lb="dl" style="width:100%;padding:10px;background:#f0764f;color:#0f172a;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">'
             +     _dlLabel + '</button>'
-            +   '<button data-lb="upgrade" style="display:none;width:100%;padding:8px;background:none;border:1px solid rgba(240,118,79,.5);color:#f0764f;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;">'
-            +     _localdbText('localDbUpgrade', '🔓 已购？解锁全量电台库') + '</button>'
             +   '<div data-lb="progress" style="display:none;text-align:center;">'
             +     '<div data-lb="progress-text" style="color:#f0764f;font-size:12px;"></div>'
             +     '<div style="height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;margin-top:6px;">'
@@ -391,15 +389,7 @@
         var progressWrap = localDbOverlay.querySelector('[data-lb="progress"]');
         var progressText = localDbOverlay.querySelector('[data-lb="progress-text"]');
         var progressBar = localDbOverlay.querySelector('[data-lb="progress-bar"]');
-        var upgradeBtn = localDbOverlay.querySelector('[data-lb="upgrade"]');
-        // 未购时显示「解锁全量」入口，点击进商店面板走放权流程
-        if (upgradeBtn && _localDbTier() !== 'full') upgradeBtn.style.display = '';
-        if (upgradeBtn) {
-            upgradeBtn.onclick = function () {
-                closeLocalDbPanel();
-                if (window.showStorePanel) window.showStorePanel();
-            };
-        }
+        // 商店入口已于 2026-12-08 全端下线，本地库不再提供「解锁全量」跳转
 
         dlBtn.addEventListener('click', function () {
             var L = window.LocalDB;
