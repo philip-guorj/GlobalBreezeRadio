@@ -264,14 +264,15 @@
     }
 
     // 当前应下载的数据源：已购全库 → stations_full.json；未购 → 免费层 stations_free.json。
-    // LIBRARY_PRICING.isPurchased() 由 radiolist-store.js 维护（放权后 markPurchased）。
+    // 2026-12-08：电台库商店（radiolist-store.js）已全端移除——那是独立网站的业务，
+    // 与前端无关。此处不再依赖商店模块，仅保留本地标记读取，使历史购买者换版后
+    // 仍能下全库（标记由旧版商店面板写入，值为 '1'）。
+    var LIB_FREE_TIER_COUNT = 99;
+    function _libPurchased() {
+        try { return localStorage.getItem('br_lib_purchased') === '1'; } catch (e) { return false; }
+    }
     function _localDbTier() {
-        try {
-            if (window.LIBRARY_PRICING && window.LIBRARY_PRICING.isPurchased && window.LIBRARY_PRICING.isPurchased()) {
-                return 'full';
-            }
-        } catch (e) { /* ignore */ }
-        return 'free';
+        return _libPurchased() ? 'full' : 'free';
     }
 
     function _resolveLocalDbUrl() {
@@ -365,7 +366,7 @@
         var _tier = _localDbTier();
         var _dlLabel = (_tier === 'full')
             ? _localdbText('localDbDownloadFull', '下载全量电台库（已购）')
-            : _localdbText('localDbDownloadFree', '下载免费电台库（{0} 台）').replace('{0}', String(window.LIBRARY_PRICING ? window.LIBRARY_PRICING.freeTierCount : 99));
+            : _localdbText('localDbDownloadFree', '下载免费电台库（{0} 台）').replace('{0}', String(LIB_FREE_TIER_COUNT));
         actRow.innerHTML = '<span class="help-item-icon">⬇️</span>'
             + '<span class="help-item-text" data-lb="action" style="display:flex;flex-direction:column;gap:8px;width:100%;align-items:stretch;">'
             +   '<button data-lb="dl" style="width:100%;padding:10px;background:#f0764f;color:#0f172a;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;">'
@@ -460,28 +461,6 @@
             localDbOverlay.remove();
             localDbOverlay = null;
         }
-    };
-
-    /**
-     * 放权钩子：商店面板确认购买后调用（radiolist-store.js 的 onLibraryPurchased）。
-     * 此时 LIBRARY_PRICING.isPurchased()=true → _resolveLocalDbUrl 自动指向全库，
-     * 直接下载全量进本地库，并 toast 提示。
-     */
-    window.onLibraryPurchased = function() {
-        var L = window.LocalDB;
-        if (!L || !L.isAvailable()) return;
-        // 已下过全库就不用重复下
-        L.getMeta().then(function (m) {
-            if (m && m.state === 'ready' && m.tier === 'full') return;
-            var url = _resolveLocalDbUrl();
-            L.downloadFromUrl(url, {
-                onProgress: function () {}
-            }).then(function (res) {
-                if (window.showToast) window.showToast(_localdbText('localDbTierFull', '全量电台库已就绪：{0} 个电台').replace('{0}', String(res.imported)), 'success', 3500);
-            }).catch(function () {
-                if (window.showToast) window.showToast(_localdbText('localDbDownloadFull', '全量下载失败，可稍后在「本地电台库」重试'), 'warning', 3500);
-            });
-        }).catch(function () {});
     };
 
     // ============ 隐私政策 ============
