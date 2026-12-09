@@ -5,7 +5,7 @@ load_dotenv()
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect(os.getenv('BR_SSH_SERVER'), username=os.getenv('BR_SSH_USER'), password=os.getenv('BR_SSH_PASSWORD'), timeout=30)
+ssh.connect(os.getenv('BR_SSH_SERVER'), username=os.getenv('BR_SSH_USER'), key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), password=os.getenv('BR_SSH_PASSWORD'), timeout=30)
 sftp = ssh.open_sftp()
 
 # APK - 动态匹配最新版本

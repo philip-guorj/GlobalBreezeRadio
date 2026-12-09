@@ -71,8 +71,18 @@ def get_ssh_client(retries: int = 6, retry_delay: float = 3.0) -> "paramiko.SSHC
     """
     import paramiko
 
-    # 生产环境（服务器 tencent-vpn 密钥）优先密钥登录；未设置密码时使用密钥文件
-    key_filename = os.getenv("BR_SSH_KEY") if not PASSWORD else None
+    # 认证：优先密钥。
+    #
+    # 背景（2026-12-08）：服务器已关闭 PasswordAuthentication，仅允许 publickey。
+    # 原逻辑 `key_filename = BR_SSH_KEY if not PASSWORD else None` 存在隐患：
+    # 只要 .env 里还留着密码值，就会走密码认证而忽略密钥，关闭密码后全部脚本失效
+    # （实测报 BadAuthenticationType: allowed types ['publickey']）。
+    # 现改为：只要密钥文件存在就用密钥，与是否配置了密码无关。
+    key_filename = os.getenv("BR_SSH_KEY") or os.path.expanduser("~/.ssh/rw-server")
+    if not os.path.isfile(key_filename):
+        key_filename = None
+    # 有密钥时不再传密码：避免 paramiko 因密码认证被拒而多做一轮无谓尝试
+    auth_password = None if key_filename else PASSWORD
     last_exc = None
     for attempt in range(1, max(1, retries) + 1):
         client = paramiko.SSHClient()
@@ -82,7 +92,7 @@ def get_ssh_client(retries: int = 6, retry_delay: float = 3.0) -> "paramiko.SSHC
             client.connect(
                 SERVER,
                 username=USER,
-                password=PASSWORD,
+                password=auth_password,
                 timeout=15,
                 allow_agent=False,
                 look_for_keys=False,

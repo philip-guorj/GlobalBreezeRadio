@@ -15,7 +15,7 @@ ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
 try:
     print(f"连接 {user}@{server}...")
-    ssh.connect(server, username=user, password=password, timeout=30)
+    ssh.connect(server, username=user, key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), timeout=30)
     sftp = ssh.open_sftp()
     
     # 上传 station-manager.js

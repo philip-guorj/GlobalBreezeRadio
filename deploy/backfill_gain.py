@@ -9,7 +9,7 @@ import paramiko
 client = paramiko.SSHClient()
 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 client.connect(os.getenv('BR_SSH_SERVER'), username=os.getenv('BR_SSH_USER'),
-               password=os.getenv('BR_SSH_PASSWORD'), timeout=15,
+               key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), password=os.getenv('BR_SSH_PASSWORD'), timeout=15,
                allow_agent=False, look_for_keys=False)
 
 def run(cmd, timeout=30):

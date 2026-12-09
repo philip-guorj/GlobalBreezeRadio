@@ -22,7 +22,7 @@ def upload_and_restart():
     print(f"正在连接到服务器 {HOST}...")
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh.connect(HOST, port=PORT, username=USERNAME, password=PASSWORD)
+    ssh.connect(HOST, port=PORT, username=USERNAME, key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')))
     sftp = ssh.open_sftp()
 
     # 2. 上传文件

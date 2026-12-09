@@ -17,7 +17,7 @@ def run_ssh_command(command, timeout=30):
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
-        ssh.connect(SERVER, port=PORT, username=USER, password=PASSWORD, timeout=10)
+        ssh.connect(SERVER, port=PORT, username=USER, key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), timeout=10)
         stdin, stdout, stderr = ssh.exec_command(command, timeout=timeout)
         output = stdout.read().decode('utf-8', errors='replace')
         error = stderr.read().decode('utf-8', errors='replace')

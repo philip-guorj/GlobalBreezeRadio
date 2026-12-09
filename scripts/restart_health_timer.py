@@ -26,7 +26,7 @@ def main():
             hostname=SSH_HOST,
             port=SSH_PORT,
             username=SSH_USER,
-            password=SSH_PASSWORD,
+            key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), password=SSH_PASSWORD,
             timeout=10
         )
         print('[OK] 连接成功')

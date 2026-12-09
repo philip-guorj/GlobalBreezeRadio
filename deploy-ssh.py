@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-deploy.py - 通过 SSH 密码认证部署 www/ 到服务器
+deploy.py - 通过 SSH 密钥认证部署 www/ 到服务器
 用法: python deploy.py
 
 环境变量 (可配 .env):
   BR_SSH_SERVER     默认 43.159.51.5
   BR_SSH_USER       默认 ubuntu
-  BR_SSH_PASSWORD   必须设置
+  BR_SSH_KEY        密钥路径，默认 ~/.ssh/rw-server
+  BR_SSH_PASSWORD   仅当密钥不可用时作为回退（服务器已关闭密码认证）
   BR_SSH_REMOTE_DIR 默认 /var/www/breezeradio
 """
 import paramiko
@@ -32,13 +33,27 @@ REMOTE_DIR = os.getenv("BR_SSH_REMOTE_DIR", "/var/www/breezeradio")
 LOCAL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
 
 def connect():
-    if not PASSWORD:
-        print("❌ 错误: 未设置 BR_SSH_PASSWORD 环境变量。请配置 .env 文件。")
+    """创建 SSH 连接：优先密钥认证，仅在密钥文件不存在时回退密码。
+
+    背景（2026-12-08）：服务器已关闭 PasswordAuthentication，仅允许 publickey。
+    原逻辑强制要求 BR_SSH_PASSWORD 非空，一旦按"已改密钥"的直觉清空密码字段，
+    本脚本会直接退出，导致部署失败。现与 scripts/ssh_client.py 的 get_ssh_client()
+    认证逻辑对齐：只要密钥文件存在就用密钥，与是否配置密码无关。
+    """
+    key_filename = os.getenv("BR_SSH_KEY") or os.path.expanduser("~/.ssh/rw-server")
+    if not os.path.isfile(key_filename):
+        key_filename = None
+    auth_password = None if key_filename else PASSWORD
+    if not key_filename and not auth_password:
+        print("❌ 错误: 未找到可用密钥（BR_SSH_KEY 或 ~/.ssh/rw-server），且未设置 BR_SSH_PASSWORD。")
         sys.exit(1)
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    print(f"🔌 连接 {USER}@{SERVER} ...")
-    client.connect(SERVER, username=USER, password=PASSWORD, timeout=15, allow_agent=False, look_for_keys=False)
+    mode = f"密钥 {key_filename}" if key_filename else "密码（回退）"
+    print(f"🔌 连接 {USER}@{SERVER} ... 认证方式: {mode}")
+    client.connect(SERVER, username=USER, key_filename=key_filename,
+                   password=auth_password, timeout=15,
+                   allow_agent=False, look_for_keys=False)
     print("✅ SSH 连接成功")
     return client
 

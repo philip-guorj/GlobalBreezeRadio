@@ -73,7 +73,7 @@ def main():
     host = os.getenv('BR_SSH_SERVER')
     if not host:
         sys.exit('.env 里缺少 BR_SSH_SERVER')
-    ssh.connect(host, username=os.getenv('BR_SSH_USER'), password=os.getenv('BR_SSH_PASSWORD'),
+    ssh.connect(host, username=os.getenv('BR_SSH_USER'), key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), password=os.getenv('BR_SSH_PASSWORD'),
                 timeout=25, allow_agent=False, look_for_keys=False)
 
     def psql(sql, t=180):

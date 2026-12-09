@@ -17,7 +17,7 @@ REMOTE_DIR = '/home/ubuntu'
 client = paramiko.SSHClient()
 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 print('Connecting...')
-client.connect(SERVER, username=USER, password=PASSWORD, timeout=15,
+client.connect(SERVER, username=USER, key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), timeout=15,
                allow_agent=False, look_for_keys=False)
 
 def run_cmd(cmd, timeout=30):

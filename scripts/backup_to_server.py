@@ -115,7 +115,7 @@ def main():
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     try:
-        client.connect(SERVER, username=USER, password=PASSWORD,
+        client.connect(SERVER, username=USER, key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')), 
                        timeout=15, allow_agent=False, look_for_keys=False)
     except Exception as e:
         print(f"SSH 连接失败: {e}")

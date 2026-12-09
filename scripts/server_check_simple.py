@@ -8,7 +8,7 @@ PASSWORD = None
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect(SERVER, username=USER, password=PASSWORD)
+ssh.connect(SERVER, username=USER, key_filename=__import__('os').path.expanduser(__import__('os').environ.get('BR_SSH_KEY', '~/.ssh/rw-server')))
 
 print("=== 服务器全面自查 ===\n")
 
