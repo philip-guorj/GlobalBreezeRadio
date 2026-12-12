@@ -101,7 +101,17 @@
         var apiBase = (typeof window.getApiUrl === 'function') ? window.getApiUrl() : 'https://breezeradio.com.cn/api/v1';
         var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         var timer = setTimeout(function() { if (ctrl) ctrl.abort(); }, 8000);
-        var p = fetch(apiBase + '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12', ctrl ? { signal: ctrl.signal, mode: 'cors' } : { mode: 'cors' })
+        // 2026-12-12：库外内置台（凤凰卫视资讯台等）uuid 不在 stations 表，
+        // 只传 uuid 服务端无特征可回退，必然返回空列表。统一附带台名/标签/语言/
+        // 国家/URL 作为回退特征；服务端命中库内记录时仍以库内特征为准。
+        var q = '/stations/similar?station_uuid=' + encodeURIComponent(uuid) + '&limit=12'
+            + '&name=' + encodeURIComponent(station.name || '')
+            + '&tags=' + encodeURIComponent(station.tags || '')
+            + '&language=' + encodeURIComponent(station.language || '')
+            + '&country=' + encodeURIComponent(station.country || '');
+        var _surl = String(station.url_resolved || station.url || '').trim();
+        if (_surl) q += '&station_url=' + encodeURIComponent(_surl);
+        var p = fetch(apiBase + q, ctrl ? { signal: ctrl.signal, mode: 'cors' } : { mode: 'cors' })
             .then(function(r) {
                 clearTimeout(timer);
                 if (!r.ok) throw new Error('http ' + r.status);

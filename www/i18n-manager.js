@@ -2904,8 +2904,6 @@ function applyTranslations(lang) {
     if (el) el.textContent = t.mineReport || '⚠️ 举报电台';
     el = document.getElementById('mineReportDesc');
     if (el) el.textContent = t.mineReportDesc || '发现违规电台？一键提交，我们将在 24 小时内处理';
-    el = document.getElementById('mineSourcesTitle');
-    if (el) el.textContent = t.mineSourcesTitle || '📻 电台来源';
     el = document.getElementById('mineLocalDbTitle');
     if (el) el.textContent = t.localDbEntry || '💾 本地电台库';
     // "检查更新"文字（在版本更新 card 中，网页访客同上面跳过低覆盖）

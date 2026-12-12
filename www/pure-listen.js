@@ -774,7 +774,11 @@
     // 1450：直连台（direct-*）不在 stations 表里 → 额外带上 URL/台名/标签等，
     // 服务端据此「按 URL 反查库内电台」或「用元数据现场构造特征」，让直连台也有 AI 简介与相似推荐。
     function directApiParams(st, uuid) {
-        if (!st || String(uuid || '').indexOf('direct-') !== 0) return '';
+        // 2026-12-12：库外内置台（如凤凰卫视资讯台）带真实 station_uuid，
+        // 但 stations 表里没有记录。旧版按 'direct-' 前缀过滤，导致这些台请求
+        // /stations/similar 时只带 uuid → 服务端无特征可回退 → 恒返回空列表。
+        // 统一附带元数据：命中库内台时服务端仍优先用库内特征，多余参数被忽略。
+        if (!st) return '';
         var p = '';
         var url = String(st.url_resolved || st.url || '').trim();
         if (url) p += '&station_url=' + encodeURIComponent(url);
